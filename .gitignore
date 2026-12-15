@@ -1,0 +1,6 @@
+.gradle/
+build/
+jte-classes/
+*.db
+*.db-shm
+*.db-wal

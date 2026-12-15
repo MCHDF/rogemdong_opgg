@@ -1,0 +1,50 @@
+# rogemdong_opgg — 로겜동 던전 전적 사이트 (프로토타입)
+
+[MCUtil](https://github.com/MCHDF/MCUtil-26.3) 플러그인이 쌓는 `dungeon.db`(SQLite)를 **읽기 전용**으로 열어 던전 전적을 보여 주는 웹 서버.
+플러그인과 같은 Java·Gradle·HikariCP·sqlite-jdbc를 쓰고, 화면은 서버에서 렌더링한다(Javalin 7 + jte).
+
+## 실행
+
+```bash
+./gradlew seed          # 샘플 데이터로 dungeon.db 생성 (플러그인 연동 전 테스트용)
+./gradlew run           # http://localhost:7070
+```
+
+배포용 묶음은 `./gradlew installDist` → `build/install/mcutil-web/bin/mcutil-web`.
+
+| 환경 변수 | 기본값 | 설명 |
+|---|---|---|
+| `MCUTIL_DB` | `./dungeon.db` | 플러그인이 쓰는 DB 경로 (예: `/srv/mc/plugins/util/dungeon.db`) |
+| `PORT` | `7070` | |
+| `HOST` | `0.0.0.0` | 리버스 프록시 뒤라면 `127.0.0.1` |
+
+MC 서버와 **같은 머신**에서 돌린다. 플러그인이 WAL 모드로 쓰는 동안에도 사이트는 막힘 없이 읽는다.
+
+## 페이지
+
+- `/` 전체 통계, 인원별 최고 기록, 최근 판, 이번 주 개인 최고 깊이
+- `/rankings?size=0..4&period=week` 파티 깊이 랭킹(깊이 → 회차 → 시간), 개인 최고 깊이
+- `/bosses` 구간별 보스: 도전 수, 처치율, 평균·최단 처치 시간과 그 파티
+- `/players`, `/players/{이름}` 프로필: 깊이 추이, 무기, 보스별 기록, 자주 함께한 파티원, 판 목록
+- `/entries/{id}` 한 판: 파티원별 결과·무기·보상, 층별 보스 타임라인(진행 중인 판 포함)
+
+## 데이터 계약 — `src/main/resources/schema.sql`
+
+플러그인이 이 스키마로 테이블을 만들고 쓴다. 사이트는 읽기만 한다.
+
+| 테이블 | 언제 쓰나 (플러그인 쪽) |
+|---|---|
+| `players` | 입장할 때 UUID·이름·닉네임 갱신 |
+| `entries` | 입장 때 한 줄 INSERT(`ended_at` NULL), 판이 끝날 때 결과·회차·최대 깊이 UPDATE |
+| `entry_players` | 입장 때 INSERT, 그 플레이어가 나갈 때(`finish`) 결과·깊이·무기·보상 UPDATE |
+| `boss_fights` | 보스 처치 또는 전멸 때 INSERT |
+
+플러그인 구현 시 주의:
+- `DungeonRun.id`는 슬롯 번호라 재사용된다 → `entries.id`(AUTOINCREMENT)를 `DungeonRun`에 따로 들고 있을 것.
+- 쓰기는 `ShopStore`처럼 단일 백그라운드 스레드에서(메인 스레드 DB 입출력 금지). `PRAGMA journal_mode = WAL`.
+- 판 상태는 재시작을 넘기지 않으므로, 시작 시 `ended_at IS NULL`인 판은 `abandon`으로 닫는다.
+- `Names.java`의 보스·무기·단계 이름표는 플러그인 `BossType`·`WeaponFamily`·`WeaponSpec`을 옮긴 것 → 보스를 추가하면 함께 고친다.
+
+## 외부 자원
+
+브라우저가 Pretendard 폰트(jsDelivr)와 플레이어 머리(mc-heads.net)를 불러온다. 못 불러오면 시스템 폰트와 이름 첫 글자 아이콘으로 대체된다.

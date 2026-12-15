@@ -1,0 +1,260 @@
+package moe.mchdf.web;
+
+import moe.mchdf.web.Model.*;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/** Every query the site runs. Read-only, plain SQL over the plugin's tables. */
+public final class Stats {
+
+    private static final String ENTRY_COLUMNS =
+            "e.id, e.started_at, e.ended_at, e.party_size, e.outcome, e.runs_cleared, e.max_depth";
+
+    private final Db db;
+
+    public Stats(Db db) {
+        this.db = db;
+    }
+
+    // ---- home ----
+
+    public Totals totals() {
+        return new Totals(
+                db.count("SELECT COUNT(*) FROM entries"),
+                db.count("SELECT COUNT(*) FROM entries WHERE started_at >= ?", Fmt.weekStart()),
+                db.count("SELECT COUNT(*) FROM boss_fights WHERE result = 'kill'"),
+                db.count("SELECT COUNT(DISTINCT uuid) FROM entry_players"),
+                db.count("SELECT COALESCE(SUM(runs_cleared), 0) FROM entries"));
+    }
+
+    public List<Entry> recentEntries(int limit) {
+        return withMembers(db.list("SELECT " + ENTRY_COLUMNS + " FROM entries e ORDER BY e.started_at DESC LIMIT ?",
+                Stats::entry, limit));
+    }
+
+    /** The deepest finished entry of each party size, ties to the earlier one. */
+    public List<SizeRecord> records() {
+        List<Entry> best = db.list("""
+                SELECT %s FROM (
+                    SELECT e.*, ROW_NUMBER() OVER (PARTITION BY party_size
+                        ORDER BY max_depth DESC, runs_cleared DESC, ended_at - started_at, started_at) AS rk
+                    FROM entries e WHERE ended_at IS NOT NULL
+                ) e WHERE rk = 1 ORDER BY party_size""".formatted(ENTRY_COLUMNS), Stats::entry);
+        return withMembers(best).stream().map(e -> new SizeRecord(e.partySize(), e)).toList();
+    }
+
+    // ---- rankings ----
+
+    /** Finished entries, deepest first. partySize 0 means any. */
+    public List<Entry> topEntries(int partySize, long since, int limit) {
+        return withMembers(db.list("""
+                SELECT %s FROM entries e
+                WHERE e.ended_at IS NOT NULL AND e.started_at >= ? AND (? = 0 OR e.party_size = ?)
+                ORDER BY e.max_depth DESC, e.runs_cleared DESC, e.ended_at - e.started_at, e.started_at
+                LIMIT ?""".formatted(ENTRY_COLUMNS), Stats::entry, since, partySize, partySize, limit));
+    }
+
+    /** Each player's deepest depth, one row per player. */
+    public List<DepthRank> personalBests(int partySize, long since, int limit) {
+        return db.list("""
+                SELECT uuid, name, nick, depth, runs_cleared, entry_id, started_at FROM (
+                    SELECT p.uuid, p.name, p.nick, ep.depth, ep.runs_cleared, ep.entry_id, e.started_at,
+                           ROW_NUMBER() OVER (PARTITION BY ep.uuid
+                               ORDER BY ep.depth DESC, ep.runs_cleared DESC, e.started_at) AS rk
+                    FROM entry_players ep
+                    JOIN entries e ON e.id = ep.entry_id
+                    JOIN players p ON p.uuid = ep.uuid
+                    WHERE e.ended_at IS NOT NULL AND e.started_at >= ? AND (? = 0 OR e.party_size = ?)
+                ) WHERE rk = 1
+                ORDER BY depth DESC, runs_cleared DESC, started_at LIMIT ?""",
+                rs -> new DepthRank(player(rs), rs.getInt("depth"), rs.getInt("runs_cleared"),
+                        rs.getLong("entry_id"), rs.getLong("started_at")),
+                since, partySize, partySize, limit);
+    }
+
+    // ---- bosses ----
+
+    public List<BossStat> bosses() {
+        Map<String, long[]> counts = new HashMap<>();
+        Map<String, Long> avg = new HashMap<>();
+        db.list("""
+                SELECT boss, COUNT(*) AS fights, SUM(result = 'kill') AS kills,
+                       AVG(CASE WHEN result = 'kill' THEN duration_ms END) AS avg_ms
+                FROM boss_fights GROUP BY boss""", rs -> {
+            counts.put(rs.getString("boss"), new long[]{rs.getLong("fights"), rs.getLong("kills")});
+            double a = rs.getDouble("avg_ms");
+            if (!rs.wasNull()) avg.put(rs.getString("boss"), Math.round(a));
+            return null;
+        });
+        record Best(String boss, long entryId, long ms, int partySize) {
+        }
+        Map<String, Best> best = new HashMap<>();
+        db.list("""
+                SELECT boss, entry_id, duration_ms, party_size FROM (
+                    SELECT bf.*, ROW_NUMBER() OVER (PARTITION BY boss ORDER BY duration_ms, started_at) AS rk
+                    FROM boss_fights bf WHERE result = 'kill'
+                ) WHERE rk = 1""", rs -> best.put(rs.getString("boss"),
+                new Best(rs.getString("boss"), rs.getLong("entry_id"), rs.getLong("duration_ms"), rs.getInt("party_size"))));
+        Map<Long, List<PlayerRef>> parties = partiesOf(best.values().stream().map(Best::entryId).toList());
+
+        List<BossStat> out = new ArrayList<>();
+        for (Names.Boss boss : Names.BOSSES.values()) {
+            long[] c = counts.getOrDefault(boss.id(), new long[2]);
+            Best b = best.get(boss.id());
+            out.add(new BossStat(boss, c[0], c[1], avg.get(boss.id()),
+                    b == null ? null : b.ms(), b == null ? null : b.entryId(), b == null ? null : b.partySize(),
+                    b == null ? List.of() : parties.getOrDefault(b.entryId(), List.of())));
+        }
+        return out;
+    }
+
+    // ---- players ----
+
+    public List<PlayerRow> players(String query) {
+        String like = "%" + query + "%";
+        return db.list("""
+                SELECT p.uuid, p.name, p.nick, COUNT(ep.entry_id) AS entries, COALESCE(MAX(ep.depth), 0) AS best,
+                       COALESCE(SUM(ep.result = 'return'), 0) AS returns, MAX(e.started_at) AS last_played
+                FROM players p
+                JOIN entry_players ep ON ep.uuid = p.uuid
+                JOIN entries e ON e.id = ep.entry_id
+                WHERE ? = '' OR p.name LIKE ? OR p.nick LIKE ?
+                GROUP BY p.uuid ORDER BY last_played DESC""",
+                rs -> new PlayerRow(player(rs), rs.getLong("entries"), rs.getInt("best"), rs.getLong("returns"),
+                        rs.getLong("last_played")), query, like, like);
+    }
+
+    public PlayerRef findPlayer(String name) {
+        return db.one("SELECT uuid, name, nick FROM players WHERE name = ? COLLATE NOCASE OR uuid = ?",
+                Stats::player, name, name);
+    }
+
+    public Profile profile(PlayerRef p) {
+        return db.one("""
+                SELECT COUNT(*) AS entries, COALESCE(SUM(ep.result = 'return'), 0) AS returns,
+                       COALESCE(MAX(ep.depth), 0) AS best_depth, COALESCE(MAX(ep.runs_cleared), 0) AS best_runs,
+                       COALESCE(SUM(ep.seals), 0) AS seals, COALESCE(SUM(ep.upper_seals), 0) AS upper,
+                       COALESCE(SUM(ep.downs), 0) AS downs, MAX(e.started_at) AS last_played,
+                       (SELECT COUNT(*) FROM boss_fights bf JOIN entry_players x
+                            ON x.entry_id = bf.entry_id AND x.uuid = ?
+                        WHERE bf.result = 'kill' AND bf.depth <= x.depth) AS boss_kills
+                FROM entry_players ep JOIN entries e ON e.id = ep.entry_id WHERE ep.uuid = ?""",
+                rs -> new Profile(p, rs.getLong("entries"), rs.getLong("returns"), rs.getInt("best_depth"),
+                        rs.getInt("best_runs"), rs.getLong("seals"), rs.getLong("upper"), rs.getLong("downs"),
+                        rs.getLong("boss_kills"), rs.getObject("last_played") == null ? null : rs.getLong("last_played")),
+                p.uuid(), p.uuid());
+    }
+
+    public List<Count> weapons(PlayerRef p) {
+        return db.list("""
+                SELECT weapon, COUNT(*) AS n FROM entry_players
+                WHERE uuid = ? AND weapon IS NOT NULL GROUP BY weapon ORDER BY n DESC""",
+                rs -> new Count(rs.getString("weapon"), rs.getLong("n")), p.uuid());
+    }
+
+    /** Boss fights the player was present for: the fight's depth is one they reached in that entry. */
+    public List<PlayerBoss> playerBosses(PlayerRef p) {
+        Map<String, PlayerBoss> rows = new LinkedHashMap<>();
+        db.list("""
+                SELECT bf.boss, COUNT(*) AS fights, SUM(bf.result = 'kill') AS kills,
+                       MIN(CASE WHEN bf.result = 'kill' THEN bf.duration_ms END) AS best
+                FROM boss_fights bf JOIN entry_players ep ON ep.entry_id = bf.entry_id AND ep.uuid = ?
+                WHERE bf.depth <= ep.depth GROUP BY bf.boss""", rs -> {
+            long best = rs.getLong("best");
+            Long bestMs = rs.wasNull() ? null : best;
+            rows.put(rs.getString("boss"), new PlayerBoss(Names.boss(rs.getString("boss")),
+                    rs.getLong("fights"), rs.getLong("kills"), bestMs));
+            return null;
+        }, p.uuid());
+        List<PlayerBoss> out = new ArrayList<>();
+        for (Names.Boss boss : Names.BOSSES.values()) {
+            out.add(rows.getOrDefault(boss.id(), new PlayerBoss(boss, 0, 0, null)));
+        }
+        return out;
+    }
+
+    public List<Entry> playerEntries(PlayerRef p, int limit) {
+        return withMembers(db.list("""
+                SELECT %s FROM entries e JOIN entry_players ep ON ep.entry_id = e.id AND ep.uuid = ?
+                ORDER BY e.started_at DESC LIMIT ?""".formatted(ENTRY_COLUMNS), Stats::entry, p.uuid(), limit));
+    }
+
+    public List<Partner> partners(PlayerRef p, int limit) {
+        return db.list("""
+                SELECT o.uuid, o.name, o.nick, COUNT(*) AS together
+                FROM entry_players a
+                JOIN entry_players b ON b.entry_id = a.entry_id AND b.uuid <> a.uuid
+                JOIN players o ON o.uuid = b.uuid
+                WHERE a.uuid = ? GROUP BY b.uuid ORDER BY together DESC LIMIT ?""",
+                rs -> new Partner(player(rs), rs.getLong("together")), p.uuid(), limit);
+    }
+
+    // ---- one entry ----
+
+    public Entry entry(long id) {
+        Entry entry = db.one("SELECT " + ENTRY_COLUMNS + " FROM entries e WHERE e.id = ?", Stats::entry, id);
+        return entry == null ? null : withMembers(List.of(entry)).getFirst();
+    }
+
+    public List<Fight> fights(long entryId) {
+        return db.list("""
+                SELECT depth, run, floor, boss, awakened, party_size, result, started_at, duration_ms
+                FROM boss_fights WHERE entry_id = ? ORDER BY depth""",
+                rs -> new Fight(rs.getInt("depth"), rs.getInt("run"), rs.getInt("floor"),
+                        Names.boss(rs.getString("boss")), rs.getInt("awakened") != 0, rs.getInt("party_size"),
+                        rs.getString("result"), rs.getLong("started_at"), rs.getLong("duration_ms")), entryId);
+    }
+
+    // ---- mapping ----
+
+    private static Entry entry(ResultSet rs) throws SQLException {
+        long ended = rs.getLong("ended_at");
+        Long endedAt = rs.wasNull() ? null : ended;
+        return new Entry(rs.getLong("id"), rs.getLong("started_at"), endedAt, rs.getInt("party_size"),
+                rs.getString("outcome"), rs.getInt("runs_cleared"), rs.getInt("max_depth"), List.of());
+    }
+
+    private static PlayerRef player(ResultSet rs) throws SQLException {
+        return new PlayerRef(rs.getString("uuid"), rs.getString("name"), rs.getString("nick"));
+    }
+
+    /** Fills in each entry's members with one query. */
+    private List<Entry> withMembers(List<Entry> entries) {
+        if (entries.isEmpty()) return entries;
+        String ids = entries.stream().map(e -> Long.toString(e.id())).collect(Collectors.joining(","));
+        Map<Long, List<Member>> members = new HashMap<>();
+        db.list("""
+                SELECT ep.*, p.name, p.nick FROM entry_players ep JOIN players p ON p.uuid = ep.uuid
+                WHERE ep.entry_id IN (%s) ORDER BY ep.depth DESC, p.name""".formatted(ids), rs -> {
+            int tier = rs.getInt("weapon_tier");
+            Integer weaponTier = rs.wasNull() ? null : tier;
+            members.computeIfAbsent(rs.getLong("entry_id"), k -> new ArrayList<>()).add(new Member(
+                    player(rs), rs.getString("result"), rs.getInt("depth"), rs.getInt("runs_cleared"),
+                    rs.getInt("downs"), rs.getString("weapon"), weaponTier, rs.getInt("seals"),
+                    rs.getInt("upper_seals"), rs.getInt("feathers")));
+            return null;
+        });
+        return entries.stream().map(e -> new Entry(e.id(), e.startedAt(), e.endedAt(), e.partySize(), e.outcome(),
+                e.runsCleared(), e.maxDepth(), members.getOrDefault(e.id(), List.of()))).toList();
+    }
+
+    private Map<Long, List<PlayerRef>> partiesOf(List<Long> entryIds) {
+        Map<Long, List<PlayerRef>> out = new HashMap<>();
+        if (entryIds.isEmpty()) return out;
+        String ids = entryIds.stream().map(String::valueOf).collect(Collectors.joining(","));
+        db.list("""
+                SELECT ep.entry_id, p.uuid, p.name, p.nick FROM entry_players ep JOIN players p ON p.uuid = ep.uuid
+                WHERE ep.entry_id IN (%s) ORDER BY p.name""".formatted(ids), rs -> {
+            out.computeIfAbsent(rs.getLong("entry_id"), k -> new ArrayList<>()).add(player(rs));
+            return null;
+        });
+        return out;
+    }
+}

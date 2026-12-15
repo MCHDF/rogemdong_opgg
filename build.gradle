@@ -1,0 +1,49 @@
+plugins {
+    id 'java'
+    id 'application'
+    id 'gg.jte.gradle' version '3.2.5'
+}
+
+group = 'moe.mchdf'
+version = '0.1.0'
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'io.javalin:javalin:7.3.0'
+    implementation 'gg.jte:jte:3.2.5'
+    // Same versions as the plugin's plugin.yml "libraries", so both sides speak the same SQLite.
+    implementation 'com.zaxxer:HikariCP:7.1.0'
+    implementation 'org.xerial:sqlite-jdbc:3.55.0.0'
+    implementation 'org.slf4j:slf4j-simple:2.0.20'
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
+}
+
+jte {
+    sourceDirectory = file('src/main/jte').toPath()
+    // Templates become Java sources compiled into the jar with the rest of the code.
+    generate()
+}
+
+application {
+    mainClass = 'moe.mchdf.web.App'
+}
+
+tasks.named('run') {
+    workingDir = projectDir
+}
+
+// Fills dungeon.db with made-up entries so the site can be tried without a server.
+tasks.register('seed', JavaExec) {
+    group = 'application'
+    description = 'Creates dungeon.db filled with sample entries.'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'moe.mchdf.web.SampleData'
+    workingDir = projectDir
+}
+

@@ -1,0 +1,140 @@
+package moe.mchdf.web;
+
+import gg.jte.ContentType;
+import gg.jte.TemplateEngine;
+import gg.jte.output.StringOutput;
+import io.javalin.Javalin;
+import io.javalin.http.Context;
+import io.javalin.http.staticfiles.Location;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * The dungeon record site. Reads the plugin's dungeon.db (read-only) and renders pages on the server.
+ *
+ * Settings come from the environment: MCUTIL_DB (path to dungeon.db, default ./dungeon.db),
+ * PORT (default 7070) and HOST (default 0.0.0.0).
+ */
+public final class App {
+
+    private final Stats stats;
+    private final TemplateEngine templates = TemplateEngine.createPrecompiled(ContentType.Html);
+
+    private App(Stats stats) {
+        this.stats = stats;
+    }
+
+    public static void main(String[] args) {
+        Path file = Path.of(env("MCUTIL_DB", "dungeon.db"));
+        if (!Files.exists(file)) {
+            System.err.println("dungeon.db not found at " + file.toAbsolutePath()
+                    + ". Set MCUTIL_DB, or run `gradle seed` for sample data.");
+            System.exit(1);
+        }
+        Db db = Db.openReadOnly(file);
+        App app = new App(new Stats(db));
+        Javalin.create(config -> {
+            config.jetty.host = env("HOST", "0.0.0.0");
+            config.jetty.port = Integer.parseInt(env("PORT", "7070"));
+            config.staticFiles.add("/static", Location.CLASSPATH);
+            config.routes.get("/", app::home);
+            config.routes.get("/rankings", app::rankings);
+            config.routes.get("/bosses", app::bosses);
+            config.routes.get("/players", app::players);
+            config.routes.get("/players/{name}", app::player);
+            config.routes.get("/entries/{id}", app::entry);
+        }).start();
+        Runtime.getRuntime().addShutdownHook(new Thread(db::close));
+    }
+
+    private void home(Context ctx) {
+        render(ctx, "home.jte", Map.of(
+                "totals", stats.totals(),
+                "records", stats.records(),
+                "recent", stats.recentEntries(12),
+                "weekly", stats.personalBests(0, Fmt.weekStart(), 8)));
+    }
+
+    private void rankings(Context ctx) {
+        int size = parseInt(ctx.queryParam("size"), 0, 0, 4);
+        boolean week = "week".equals(ctx.queryParam("period"));
+        long since = week ? Fmt.weekStart() : 0;
+        render(ctx, "rankings.jte", Map.of(
+                "size", size,
+                "week", week,
+                "entries", stats.topEntries(size, since, 30),
+                "bests", stats.personalBests(size, since, 15)));
+    }
+
+    private void bosses(Context ctx) {
+        render(ctx, "bosses.jte", Map.of("bosses", stats.bosses()));
+    }
+
+    private void players(Context ctx) {
+        String q = ctx.queryParam("q") == null ? "" : ctx.queryParam("q").trim();
+        var rows = stats.players(q);
+        if (!q.isEmpty() && rows.size() == 1) {
+            ctx.redirect(rows.getFirst().player().url());
+            return;
+        }
+        render(ctx, "players.jte", Map.of("q", q, "rows", rows));
+    }
+
+    private void player(Context ctx) {
+        Model.PlayerRef p = stats.findPlayer(ctx.pathParam("name"));
+        if (p == null) {
+            notFound(ctx, "그런 이름의 플레이어 기록이 없어요.");
+            return;
+        }
+        render(ctx, "player.jte", Map.of(
+                "profile", stats.profile(p),
+                "weapons", stats.weapons(p),
+                "bosses", stats.playerBosses(p),
+                "partners", stats.partners(p, 6),
+                "entries", stats.playerEntries(p, 30)));
+    }
+
+    private void entry(Context ctx) {
+        long id;
+        try {
+            id = Long.parseLong(ctx.pathParam("id"));
+        } catch (NumberFormatException e) {
+            notFound(ctx, "그런 판은 없어요.");
+            return;
+        }
+        Model.Entry entry = stats.entry(id);
+        if (entry == null) {
+            notFound(ctx, "그런 판은 없어요.");
+            return;
+        }
+        render(ctx, "entry.jte", Map.of("entry", entry, "fights", stats.fights(id)));
+    }
+
+    private void notFound(Context ctx, String message) {
+        ctx.status(404);
+        render(ctx, "notfound.jte", Map.of("message", message));
+    }
+
+    private void render(Context ctx, String template, Map<String, Object> params) {
+        StringOutput out = new StringOutput();
+        templates.render(template, new HashMap<>(params), out);
+        ctx.html(out.toString());
+    }
+
+    private static int parseInt(String value, int fallback, int min, int max) {
+        try {
+            int v = Integer.parseInt(value);
+            return v < min || v > max ? fallback : v;
+        } catch (NumberFormatException | NullPointerException e) {
+            return fallback;
+        }
+    }
+
+    private static String env(String key, String fallback) {
+        String value = System.getenv(key);
+        return value == null || value.isBlank() ? fallback : value;
+    }
+}
