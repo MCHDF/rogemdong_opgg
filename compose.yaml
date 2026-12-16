@@ -1,0 +1,18 @@
+# Portainer: Stacks → Add stack → Repository, compose path compose.yaml.
+# Set the variables below under "Environment variables"; see README "Docker (Portainer)로 배포".
+services:
+  rogem-web:
+    image: ghcr.io/mchdf/rogemdong_opgg:latest
+    container_name: rogem-web
+    restart: unless-stopped
+    # Same UID:GID as the Minecraft server, so SQLite can use dungeon.db-wal and -shm.
+    user: "${PUID:-1000}:${PGID:-1000}"
+    environment:
+      MCUTIL_DB: /data/dungeon.db
+    volumes:
+      # Not :ro: a read-only SQLite reader in WAL mode still writes dungeon.db-shm.
+      # The site opens the database with SQLITE_OPEN_READONLY, so it never changes the data.
+      - ${MCUTIL_DIR:?MCUTIL_DIR must be the host path of the plugin folder, e.g. /srv/mc/plugins/util}:/data
+    ports:
+      # Only the reverse proxy on this machine reaches it. Set BIND=0.0.0.0 to open it to the LAN.
+      - "${BIND:-127.0.0.1}:${HOST_PORT:-7070}:7070"
