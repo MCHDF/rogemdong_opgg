@@ -20,6 +20,19 @@
 
 MC 서버와 **같은 머신**에서 돌린다. 플러그인이 WAL 모드로 쓰는 동안에도 사이트는 막힘 없이 읽는다.
 
+## 데모 (정적 페이지)
+
+`docs/demo/`는 샘플 데이터로 돌린 사이트를 통째로 긁어 만든 정적 데모다. 서버 없이 열리고, GitHub Pages로 공개할 수 있다.
+
+- 공개: 저장소 Settings → Pages → Source를 **Deploy from a branch**, Branch를 **`main` / `/docs`**로 두면 `https://mchdf.github.io/rogemdong_opgg/`(→ `demo/`)에 뜬다. 비공개 저장소는 GitHub 유료 플랜에서만 Pages를 쓸 수 있다.
+- 로컬에서 보기: `python3 -m http.server -d docs` 후 `http://localhost:8000/demo/` (`pages.json`을 fetch하므로 파일을 바로 열면 안 된다).
+- 다시 만들기: 사이트를 띄운 상태에서
+  ```bash
+  ./gradlew seed && ./gradlew installDist && build/install/mcutil-web/bin/mcutil-web &
+  python3 tools/demo/export.py dungeon.db docs/demo src/main/resources/static/style.css
+  ```
+  `tools/demo/shell.html`이 데모의 틀(메뉴·검색·해시 라우팅)이고, `export.py`가 모든 페이지·정렬·쪽 번호 조합을 `pages.json`에 담는다. 플레이어 얼굴은 데이터 URL로, 패턴 뷰어와 Three.js 묶음은 파일로 복사한다.
+
 ## 페이지
 
 - `/` 전체 통계, 인원별 최고 기록, 최근 판, 이번 주 개인 최고 깊이

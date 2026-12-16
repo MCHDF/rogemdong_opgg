@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>로겜동 던전 전적 미리보기</title>
+<meta name="claude:search" content="마인크래프트 서버 로겜동의 던전 전적 사이트를 샘플 데이터로 둘러보는 미리보기. 홈, 깊이 랭킹, 보스 기록, 플레이어 프로필, 판 상세 페이지를 오가며 볼 수 있다. 어두운 던전 분위기에 픽셀 글꼴과 마인크래프트 얼굴, 깊이 구간별 색 배지를 쓴 전적 검색 사이트(op.gg 같은 형태).">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/galmuri.css">
+<style>
+/*CSS*/
+.preview-note { color: var(--dim); font-size: 13px; }
+.loading { padding: 80px 0; text-align: center; color: var(--dim); }
+</style>
+</head>
+<body>
+<header class="top">
+    <div class="wrap top-inner">
+        <a class="brand" href="#home">
+            <svg class="brand-mark" viewBox="0 0 8 8" aria-hidden="true" shape-rendering="crispEdges">
+                <rect x="0" y="0" width="8" height="2" fill="#5fae4e"/><rect x="0" y="2" width="8" height="1" fill="#7a5537"/>
+                <rect x="0" y="3" width="6" height="2" fill="#6fd08c"/><rect x="0" y="5" width="4" height="2" fill="#4fc3e8"/>
+                <rect x="0" y="7" width="2" height="1" fill="#ff5f7e"/>
+            </svg>
+            <span>로겜동 <b>던전 전적</b></span>
+        </a>
+        <nav class="nav" id="nav">
+            <a href="#home" data-nav="home">홈</a>
+            <a href="#rankings-0" data-nav="rankings">랭킹</a>
+            <a href="#bosses" data-nav="bosses">보스</a>
+            <a href="#powers-category" data-nav="powers">파워업</a>
+            <a href="#players" data-nav="players">플레이어</a>
+        </nav>
+        <form class="search" id="search">
+            <input type="search" name="q" placeholder="플레이어 검색" aria-label="플레이어 검색">
+        </form>
+    </div>
+</header>
+<main class="wrap" id="main"><p class="loading" id="loading">페이지를 불러오는 중…</p></main>
+<footer class="wrap foot">
+    로겜동 MCUtil 던전 기록 · 시각은 한국 시간 기준<br>
+    <span class="preview-note">샘플 데이터로 만든 미리보기예요. 실제 사이트는 플러그인이 기록한 dungeon.db를 보여 줘요.</span>
+</footer>
+<script>
+{
+const players = /*PLAYERS*/[];
+const heads = /*HEADS*/{};
+const main = document.getElementById('main');
+const nav = document.getElementById('nav');
+let pages = null;
+let filter = '';
+
+const go = id => { if (location.hash === '#' + id) show(); else location.hash = id; };
+
+const find = q => {
+  const s = q.trim().toLowerCase();
+  return players.filter(p => p.name.toLowerCase().includes(s) || p.nick.toLowerCase().includes(s));
+};
+
+const search = q => {
+  const hits = q.trim() ? find(q) : players;
+  if (q.trim() && hits.length === 1) { filter = ''; go(hits[0].id); return; }
+  filter = q.trim();
+  go('players');
+};
+
+const applyFilter = () => {
+  const input = main.querySelector('form.search input');
+  if (input) input.value = filter;
+  if (!filter) return;
+  const ok = new Set(find(filter).map(p => p.id));
+  for (const row of main.querySelectorAll('tbody tr')) {
+    const a = row.querySelector('a.player');
+    row.hidden = !(a && ok.has(a.getAttribute('href').slice(1)));
+  }
+};
+
+const show = () => {
+  if (!pages) return;
+  const id = location.hash.slice(1) || 'home';
+  // The first page in the default order is the player's page itself, scrolled to the list.
+  let page = pages.get(id) || (id.endsWith('~date~-~1') && { ...pages.get(id.split('~')[0]), id }) || pages.get('home');
+  // A sorted or later page of a player's list: the player's page with its list part swapped.
+  if (page.base) {
+    const base = pages.get(page.base);
+    const cut = base.html.indexOf('<h2 class="section-title" id="records">');
+    page = { ...base, id: page.id, html: base.html.slice(0, cut) + page.part };
+  }
+  main.innerHTML = page.html;
+  for (const img of main.querySelectorAll('img[data-head]')) {
+    const src = heads[img.dataset.head];
+    if (src) img.src = src; else img.remove();
+  }
+  document.title = page.title + ' · 로겜동 던전 전적 미리보기';
+  for (const a of nav.querySelectorAll('a')) a.classList.toggle('on', a.dataset.nav === page.nav);
+  if (page.id === 'players') applyFilter(); else filter = '';
+  const list = page.id.includes('~') && document.getElementById('records');
+  if (list) list.scrollIntoView(); else window.scrollTo(0, 0);
+};
+
+document.addEventListener('submit', e => {
+  e.preventDefault();
+  const input = e.target.querySelector('input[name=q]');
+  search(input ? input.value : '');
+  if (e.target.id === 'search' && input) input.value = '';
+});
+
+window.addEventListener('hashchange', show);
+// Boss pages: the pattern viewer reports its height so its frame never scrolls on its own.
+window.addEventListener('message', e => {
+  if (e.data && e.data.type === 'boss-viewer-height')
+    for (const f of document.querySelectorAll('iframe.boss-viewer'))
+      if (f.contentWindow === e.source) f.style.height = Math.ceil(e.data.h) + 'px';
+});
+
+fetch('pages.json')
+  .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .then(list => { pages = new Map(list.map(p => [p.id, p])); show(); })
+  .catch(() => { document.getElementById('loading').textContent = '페이지를 불러오지 못했어요. 새로 고침해 주세요.'; });
+}
+</script>
+</body>
+</html>
