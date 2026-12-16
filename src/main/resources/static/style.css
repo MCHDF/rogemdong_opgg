@@ -74,7 +74,20 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
 .nav a:hover { color: var(--text); }
 .nav a.on { color: var(--text); }
 .nav a.on::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: -12px; height: 3px; background: var(--gold); }
-.search { margin-left: auto; }
+.tools { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.refresh {
+    display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 13px; border-radius: var(--radius);
+    background: var(--panel); border: 1px solid var(--line); color: var(--dim); font: inherit; font-size: 14px; font-weight: 600;
+    cursor: pointer; white-space: nowrap; transition: color .15s, border-color .15s;
+}
+.refresh:hover { color: var(--text); border-color: var(--line-2); }
+.refresh svg { width: 16px; height: 16px; flex: none; }
+.refresh.busy { cursor: progress; color: var(--text); }
+.refresh.busy svg { animation: spin .8s linear infinite; }
+.refresh.done { color: var(--gold); border-color: var(--gold); }
+.refresh.failed { color: #ff8fa3; border-color: #ff5f7e; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .search input {
     width: 220px; height: 40px; padding: 0 12px; border-radius: var(--radius);
     background: var(--panel); border: 1px solid var(--line); color: var(--text); font: inherit; font-size: 16px;
@@ -387,7 +400,7 @@ main.wrap { padding-top: 44px; padding-bottom: 72px; }
 .fight.live { color: var(--c); font-weight: 600; border-style: dashed; }
 .pulse { width: 8px; height: 8px; background: var(--c); animation: pulse 1.4s infinite; }
 @keyframes pulse { 50% { opacity: .25; } }
-@media (prefers-reduced-motion: reduce) { .pulse { animation: none; } * { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .pulse, .refresh.busy svg { animation: none; } * { transition: none !important; } }
 
 .empty { text-align: center; padding: 80px 0; }
 .empty p { color: var(--dim); }
@@ -403,7 +416,8 @@ main.wrap { padding-top: 44px; padding-bottom: 72px; }
 @media (max-width: 640px) {
     .top-inner { gap: 10px 12px; height: auto; flex-wrap: wrap; padding-top: 10px; padding-bottom: 10px; }
     .nav a.on::after { bottom: -6px; }
-    .search { margin-left: 0; width: 100%; }
+    .tools { margin-left: 0; width: 100%; }
+    .tools .search { flex: 1; }
     .search input { width: 100%; }
     main.wrap { padding-top: 28px; }
     .records { grid-template-columns: minmax(0, 1fr); }
