@@ -5,8 +5,13 @@
 @param BossDetail d
 !{var s = d.stat(); var b = s.boss();}
 @template.layout(title = b.name(), nav = "bosses", content = @`
-    <p class="crumbs"><a href="/bosses">보스 도감</a> · <span class="zone-tag z-${b.zone().css}">${b.zone().label} ${b.zone().range}</span></p>
-    <h1 class="page-title boss-title z-${b.zone().css}">${b.name()}</h1>
+    <header class="boss-head">
+        <div>
+            <p class="crumbs"><a href="/bosses">보스 도감</a> · <span class="zone-tag z-${b.zone().css}">${b.zone().label} ${b.zone().range}</span></p>
+            <h1 class="page-title boss-title z-${b.zone().css}">${b.name()}</h1>
+        </div>
+        <a class="back-btn" href="/bosses">← 목록으로</a>
+    </header>
 
     <dl class="tiles wide">
         <div><dt>도전</dt><dd>${Fmt.number(s.fights())}</dd></div>

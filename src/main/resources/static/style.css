@@ -324,6 +324,13 @@ main.wrap { padding-top: 44px; padding-bottom: 72px; }
 .boss:hover .boss-link { color: var(--c); }
 .boss-open { position: relative; font-size: 13px; font-weight: 600; color: var(--c); }
 .boss-best { position: relative; }
+.boss-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.back-btn {
+    flex: none; display: inline-flex; align-items: center; min-height: 38px; padding: 0 14px;
+    border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel);
+    font-size: 14px; font-weight: 600; color: var(--soft);
+}
+.back-btn:hover { color: var(--text); border-color: var(--line-2); }
 .crumbs { margin: 0 0 6px; font-size: 14px; color: var(--dim); }
 .crumbs a { color: var(--dim); }
 .crumbs a:hover { color: var(--gold); }
