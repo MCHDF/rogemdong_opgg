@@ -84,7 +84,7 @@ sudo systemctl enable --now rogem-web
 journalctl -u rogem-web -f      # 로그
 ```
 
-- `dungeon.db`가 아직 없으면 사이트는 시작하지 않고 끝난다. 플러그인이 기록을 켜고 서버를 한 번 띄운 뒤에 시작한다.
+- `dungeon.db`가 아직 없거나 읽을 수 없어도 사이트는 시작하고, 모든 페이지에 "지금은 기록을 불러올 수 없어요" 안내(503, `Retry-After: 60`)를 띄운다. 플러그인이 파일을 만들면 사이트를 다시 띄우지 않아도 다음 요청부터(최대 5초 뒤) 기록이 보인다. 원인은 로그에 한 번 남는다.
 - 다른 사용자로 돌려야 하면 MC 서버 사용자와 같은 그룹에 넣고 `plugins/util/` 폴더와 `dungeon.db*`에 그룹 읽기·쓰기 권한을 준다.
 
 ### 4. Caddy — `/etc/caddy/Caddyfile`
