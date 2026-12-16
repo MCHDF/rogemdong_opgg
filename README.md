@@ -22,6 +22,113 @@
 
 MC 서버와 **같은 머신**에서 돌린다. 플러그인이 WAL 모드로 쓰는 동안에도 사이트는 막힘 없이 읽는다.
 
+## 배포 — `rogem.mchdf.moe`
+
+실제 기록 사이트는 MC 서버와 **같은 머신**에서 별도 프로세스로 돌리고, 리버스 프록시가 HTTPS를 맡는다.
+플러그인 안에 웹 서버를 넣지 않는다: 사이트가 죽거나 다시 띄워져도 MC 서버는 영향을 받지 않는다.
+
+```
+브라우저 ── https://rogem.mchdf.moe ──▶ DNS A 레코드 (MC 서버 머신 IP)
+                                            │
+                           [MC 서버 머신]    ▼
+                           Caddy (80/443, 인증서 자동)
+                                            │ 127.0.0.1:7070
+                                            ▼
+                           rogemdong_opgg (Javalin, systemd) ──읽기 전용──▶ plugins/util/dungeon.db
+                                                                                   ▲
+                           Paper 서버 + MCUtil ───────────────쓰기─────────────────┘
+```
+
+### 1. DNS
+
+`mchdf.moe` 관리 화면에서 `rogem` A 레코드 → MC 서버 머신 IP (IPv6가 있으면 AAAA도).
+
+- 서버 IP를 숨기고 싶으면 Cloudflare 프록시(주황 구름)를 켠다. 웹 트래픽만 Cloudflare를 거치고, MC 접속 주소는 따로 둔다.
+- GitHub Pages 데모와 섞지 않는다. `rogem.mchdf.moe`를 Pages에 연결하면 샘플 데모가 뜬다. 데모에 도메인을 주려면 `demo.rogem.mchdf.moe`처럼 다른 이름을 쓴다.
+- 사이트의 링크는 모두 `/`로 시작하므로 **도메인 루트**에 둔다(`mchdf.moe/rogem/` 같은 하위 경로에서는 깨진다).
+
+### 2. 빌드와 설치
+
+머신에 Java 21이 필요하다.
+
+```bash
+git clone https://github.com/MCHDF/rogemdong_opgg.git /srv/rogem/src
+cd /srv/rogem/src && ./gradlew installDist     # → build/install/mcutil-web/
+```
+
+### 3. systemd 서비스 — `/etc/systemd/system/rogem-web.service`
+
+```ini
+[Unit]
+Description=로겜동 던전 전적 사이트
+After=network.target
+
+[Service]
+# MC 서버와 같은 사용자로 돌리는 것이 가장 간단하다: WAL 보조 파일(dungeon.db-wal, -shm)의 권한 문제가 생기지 않는다.
+User=minecraft
+WorkingDirectory=/srv/rogem/src
+Environment=MCUTIL_DB=/srv/mc/plugins/util/dungeon.db
+Environment=HOST=127.0.0.1
+Environment=PORT=7070
+ExecStart=/srv/rogem/src/build/install/mcutil-web/bin/mcutil-web
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now rogem-web
+journalctl -u rogem-web -f      # 로그
+```
+
+- `dungeon.db`가 아직 없으면 사이트는 시작하지 않고 끝난다. 플러그인이 기록을 켜고 서버를 한 번 띄운 뒤에 시작한다.
+- 다른 사용자로 돌려야 하면 MC 서버 사용자와 같은 그룹에 넣고 `plugins/util/` 폴더와 `dungeon.db*`에 그룹 읽기·쓰기 권한을 준다.
+
+### 4. Caddy — `/etc/caddy/Caddyfile`
+
+```
+rogem.mchdf.moe {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:7070
+}
+```
+
+```bash
+sudo systemctl reload caddy
+```
+
+인증서는 Caddy가 Let's Encrypt에서 자동으로 받고 갱신한다(80·443이 열려 있어야 한다). nginx를 쓴다면 `proxy_pass http://127.0.0.1:7070;`과 certbot으로 같은 구성을 만든다.
+
+### 5. 방화벽
+
+80·443만 연다. 7070은 열지 않는다(`HOST=127.0.0.1`이라 바깥에서 닿지도 않는다).
+
+### 6. 주소 구조
+
+```
+https://rogem.mchdf.moe/
+├── /                             홈
+├── /rankings                     깊이 랭킹 (?size=1~4, &period=week)
+├── /bosses, /bosses/{id}         보스 도감, 보스 한 명 (예: /bosses/deep_warden)
+├── /powers                       파워업 (?sort=rate|depth|return)
+├── /players, /players/{MC 이름}   플레이어 검색, 프로필 (닉네임이 아니라 MC 이름)
+├── /entries/{판 번호}             한 판 상세
+├── /boss-viewer.html?boss={id}   패턴 뷰어 단독 (&view=cctv, &view=fp)
+├── /heads/{uuid}.png             플레이어 얼굴 (DB의 스킨에서 잘라 냄, 5분 캐시)
+└── /style.css, /vendor/…         정적 파일
+```
+
+### 7. 업데이트
+
+```bash
+cd /srv/rogem/src && git pull && ./gradlew installDist && sudo systemctl restart rogem-web
+```
+
+MC 서버는 다시 띄울 필요 없다. 스키마(`schema.sql`)를 바꾼 업데이트라면 플러그인의 `RecordStore`도 같이 바꿔 배포한다([`docs/plugin-integration.md`](docs/plugin-integration.md)).
+
 ## 데모 (정적 페이지)
 
 [https://mchdf.github.io/rogemdong_opgg/](https://mchdf.github.io/rogemdong_opgg/)에 공개돼 있다. `docs/demo/`는 샘플 데이터로 돌린 사이트를 통째로 긁어 만든 정적 데모라서 서버 없이 열린다.
