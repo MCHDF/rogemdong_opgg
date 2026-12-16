@@ -5,9 +5,9 @@ import gg.jte.TemplateEngine;
 import gg.jte.output.StringOutput;
 import io.javalin.Javalin;
 import io.javalin.http.Context;
+import io.javalin.http.Handler;
 import io.javalin.http.staticfiles.Location;
 
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
@@ -18,6 +18,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * Settings come from the environment: MCUTIL_DB (path to dungeon.db, default ./dungeon.db),
  * PORT (default 7070) and HOST (default 0.0.0.0).
+ * When dungeon.db is missing or cannot be read, every page shows a notice (503) instead, and the site
+ * opens the file on a later request once it can.
  */
 public final class App {
 
@@ -30,48 +32,49 @@ public final class App {
     private record Head(byte[] png, long at) {
     }
 
-    private final Stats stats;
+    private final Records records;
+    /** The last read failure that was logged, so a lasting problem is logged once rather than on every request. */
+    private volatile String lastLogged;
     /** Rendered faces by player UUID. Only players with a skin get in, so requests cannot grow it. */
     private final Map<String, Head> heads = new ConcurrentHashMap<>();
     private final TemplateEngine templates = TemplateEngine.createPrecompiled(ContentType.Html);
 
-    private App(Stats stats) {
-        this.stats = stats;
+    private App(Records records) {
+        this.records = records;
     }
 
     public static void main(String[] args) {
-        Path file = Path.of(env("MCUTIL_DB", "dungeon.db"));
-        if (!Files.exists(file)) {
-            System.err.println("dungeon.db not found at " + file.toAbsolutePath()
-                    + ". Set MCUTIL_DB, or run `gradle seed` for sample data.");
-            System.exit(1);
+        Records records = new Records(Path.of(env("MCUTIL_DB", "dungeon.db")));
+        App app = new App(records);
+        try {
+            records.stats();
+        } catch (Records.Unavailable e) {
+            // Logged by Records; the site starts anyway and shows the notice page.
         }
-        Db db = Db.openReadOnly(file);
-        App app = new App(new Stats(db));
         Javalin.create(config -> {
             config.jetty.host = env("HOST", "0.0.0.0");
             config.jetty.port = Integer.parseInt(env("PORT", "7070"));
             config.staticFiles.add("/static", Location.CLASSPATH);
-            config.routes.get("/", app::home);
-            config.routes.get("/rankings", app::rankings);
-            config.routes.get("/bosses", app::bosses);
-            config.routes.get("/bosses/{id}", app::boss);
-            config.routes.get("/powers", app::powers);
-            config.routes.get("/players", app::players);
-            config.routes.get("/players/{name}", app::player);
-            config.routes.get("/entries/{id}", app::entry);
+            config.routes.get("/", app.page(app::home));
+            config.routes.get("/rankings", app.page(app::rankings));
+            config.routes.get("/bosses", app.page(app::bosses));
+            config.routes.get("/bosses/{id}", app.page(app::boss));
+            config.routes.get("/powers", app.page(app::powers));
+            config.routes.get("/players", app.page(app::players));
+            config.routes.get("/players/{name}", app.page(app::player));
+            config.routes.get("/entries/{id}", app.page(app::entry));
             config.routes.get("/heads/{uuid}.png", app::head);
         }).start();
-        Runtime.getRuntime().addShutdownHook(new Thread(db::close));
+        Runtime.getRuntime().addShutdownHook(new Thread(records::close));
     }
 
     private void home(Context ctx) {
         render(ctx, "home.jte", Map.of(
-                "totals", stats.totals(),
-                "descent", stats.descent(),
-                "records", stats.records(),
-                "recent", stats.recentEntries(12),
-                "weekly", stats.personalBests(0, Fmt.weekStart(), 8)));
+                "totals", stats().totals(),
+                "descent", stats().descent(),
+                "records", stats().records(),
+                "recent", stats().recentEntries(12),
+                "weekly", stats().personalBests(0, Fmt.weekStart(), 8)));
     }
 
     private void rankings(Context ctx) {
@@ -81,12 +84,12 @@ public final class App {
         render(ctx, "rankings.jte", Map.of(
                 "size", size,
                 "week", week,
-                "entries", stats.topEntries(size, since, 30),
-                "bests", stats.personalBests(size, since, 15)));
+                "entries", stats().topEntries(size, since, 30),
+                "bests", stats().personalBests(size, since, 15)));
     }
 
     private void boss(Context ctx) {
-        Model.BossDetail detail = stats.boss(ctx.pathParam("id"));
+        Model.BossDetail detail = stats().boss(ctx.pathParam("id"));
         if (detail == null) {
             notFound(ctx, "그런 보스는 없어요.");
             return;
@@ -95,16 +98,16 @@ public final class App {
     }
 
     private void bosses(Context ctx) {
-        render(ctx, "bosses.jte", Map.of("bosses", stats.bosses()));
+        render(ctx, "bosses.jte", Map.of("bosses", stats().bosses()));
     }
 
     private void powers(Context ctx) {
-        render(ctx, "powers.jte", Map.of("t", stats.powers(Stats.PowerOrder.of(ctx.queryParam("sort")))));
+        render(ctx, "powers.jte", Map.of("t", stats().powers(Stats.PowerOrder.of(ctx.queryParam("sort")))));
     }
 
     private void players(Context ctx) {
         String q = ctx.queryParam("q") == null ? "" : ctx.queryParam("q").trim();
-        var rows = stats.players(q);
+        var rows = stats().players(q);
         if (!q.isEmpty() && rows.size() == 1) {
             ctx.redirect(rows.getFirst().player().url());
             return;
@@ -113,12 +116,12 @@ public final class App {
     }
 
     private void player(Context ctx) {
-        Model.PlayerRef p = stats.findPlayer(ctx.pathParam("name"));
+        Model.PlayerRef p = stats().findPlayer(ctx.pathParam("name"));
         if (p == null) {
             notFound(ctx, "그런 이름의 플레이어 기록이 없어요.");
             return;
         }
-        Model.Profile profile = stats.profile(p);
+        Model.Profile profile = stats().profile(p);
         Stats.EntryOrder order = Stats.EntryOrder.of(ctx.queryParam("sort"));
         String dir = ctx.queryParam("dir");
         boolean ascending = dir == null ? order.startsAscending : "asc".equals(dir);
@@ -126,12 +129,12 @@ public final class App {
         int page = parseInt(ctx.queryParam("page"), 1, 1, pages);
         Map<String, Object> params = new HashMap<>();
         params.put("profile", profile);
-        params.put("weapons", stats.weapons(p));
-        params.put("bosses", stats.playerBosses(p));
-        params.put("partners", stats.partners(p, 6));
-        params.put("powers", stats.playerPowers(p, 8));
-        params.put("recent", stats.playerEntries(p, 30));
-        params.put("list", new Model.EntryPage(p.url(), stats.playerEntries(p, order, ascending, PAGE_SIZE, (page - 1) * PAGE_SIZE),
+        params.put("weapons", stats().weapons(p));
+        params.put("bosses", stats().playerBosses(p));
+        params.put("partners", stats().partners(p, 6));
+        params.put("powers", stats().playerPowers(p, 8));
+        params.put("recent", stats().playerEntries(p, 30));
+        params.put("list", new Model.EntryPage(p.url(), stats().playerEntries(p, order, ascending, PAGE_SIZE, (page - 1) * PAGE_SIZE),
                 order, ascending, page, pages, profile.entries()));
         render(ctx, "player.jte", params);
     }
@@ -144,12 +147,12 @@ public final class App {
             notFound(ctx, "그런 판은 없어요.");
             return;
         }
-        Model.Entry entry = stats.entry(id);
+        Model.Entry entry = stats().entry(id);
         if (entry == null) {
             notFound(ctx, "그런 판은 없어요.");
             return;
         }
-        render(ctx, "entry.jte", Map.of("entry", entry, "fights", stats.fights(id), "builds", stats.builds(id)));
+        render(ctx, "entry.jte", Map.of("entry", entry, "fights", stats().fights(id), "builds", stats().builds(id)));
     }
 
     /** A player's face, cut from the skin the plugin stored. 404 when there is none; the page then shows an initial. */
@@ -158,7 +161,12 @@ public final class App {
         long now = System.currentTimeMillis();
         Head head = uuid.matches("[0-9a-f-]{32,36}") ? heads.get(uuid) : null;
         if (head == null || now - head.at() > HEAD_TTL_MS) {
-            byte[] skin = uuid.matches("[0-9a-f-]{32,36}") ? stats.skin(uuid) : null;
+            byte[] skin;
+            try {
+                skin = uuid.matches("[0-9a-f-]{32,36}") ? stats().skin(uuid) : null;
+            } catch (RuntimeException e) {
+                skin = null; // The page shows an initial instead; the notice page explains the rest.
+            }
             byte[] png = skin == null ? null : Heads.face(skin);
             if (png == null) {
                 heads.remove(uuid);
@@ -171,6 +179,41 @@ public final class App {
         ctx.header("Cache-Control", "public, max-age=600");
         ctx.contentType("image/png");
         ctx.result(head.png());
+    }
+
+    private Stats stats() {
+        return records.stats();
+    }
+
+    /** Wraps a page so that failing to read the records shows the notice page instead of an error. */
+    private Handler page(Handler handler) {
+        return ctx -> {
+            try {
+                handler.handle(ctx);
+            } catch (Exception e) {
+                unavailable(ctx, e);
+            }
+        };
+    }
+
+    private void unavailable(Context ctx, Exception e) {
+        if (!(e instanceof Records.Unavailable)) {
+            // Keyed on the root cause, so one missing table is logged once and not once per page's query.
+            Throwable root = e;
+            while (root.getCause() != null) {
+                root = root.getCause();
+            }
+            String problem = String.valueOf(root);
+            if (!problem.equals(lastLogged)) {
+                lastLogged = problem;
+                System.err.println("Could not read the records for " + ctx.path() + "; showing the notice page.");
+                e.printStackTrace();
+            }
+        }
+        ctx.status(503);
+        ctx.header("Retry-After", "60");
+        ctx.header("Cache-Control", "no-store");
+        render(ctx, "unavailable.jte", Map.of());
     }
 
     private void notFound(Context ctx, String message) {
