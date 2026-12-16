@@ -26,7 +26,7 @@
         <tbody>
         @for(var m : entry.members())
             <tr>
-                <td>@template.tag.player(player = m.player())</td>
+                <td>@template.tag.player(player = m.player(), size = 28)</td>
                 <td><span class="pill r-${m.result() == null ? "live" : m.result()}">${Names.playerResult(m.result())}</span></td>
                 <td>@template.tag.depth(depth = m.depth())</td>
                 <td>@if(m.weaponTier() != null)<span class="tier t${m.weaponTier()}">${Names.weaponName(m.weapon(), m.weaponTier())}</span>@endif</td>

@@ -19,8 +19,9 @@ public final class Model {
             return "/players/" + name;
         }
 
-        public String head(int size) {
-            return "https://mc-heads.net/avatar/" + uuid + "/" + size;
+        /** The face cut from the skin the plugin stored; 404 (and the initial shows) when there is none. */
+        public String head() {
+            return "/heads/" + uuid + ".png";
         }
     }
 
@@ -52,7 +53,23 @@ public final class Model {
                         String result, long startedAt, long durationMs) {
     }
 
-    public record Totals(long entries, long entriesThisWeek, long bossKills, long players, long runsCleared) {
+    public record Totals(long entries, long entriesThisWeek, long bossKills, long players, long runsCleared,
+                         int bestDepth) {
+    }
+
+    /** One depth of the descent chart: how many finished entries got at least this deep. */
+    public record Step(int depth, long reached, double share, boolean labeled) {
+        public Names.Zone zone() {
+            return Names.Zone.of(depth);
+        }
+    }
+
+    /** How deep finished entries got. halfDepth is the first depth fewer than half of them reached, 0 if none. */
+    public record Descent(List<Step> steps, long total, int halfDepth) {
+        /** Columns each zone spans in the chart, in zone order, for the legend under it. */
+        public long span(Names.Zone zone) {
+            return steps.stream().filter(s -> s.zone() == zone).count();
+        }
     }
 
     /** The best finished entry for one party size. */

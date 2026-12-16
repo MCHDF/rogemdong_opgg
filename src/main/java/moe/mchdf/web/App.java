@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The dungeon record site. Reads the plugin's dungeon.db (read-only) and renders pages on the server.
@@ -20,7 +21,15 @@ import java.util.Map;
  */
 public final class App {
 
+    /** How long a rendered face is reused before the skin is read again. */
+    private static final long HEAD_TTL_MS = 5 * 60_000L;
+
+    private record Head(byte[] png, long at) {
+    }
+
     private final Stats stats;
+    /** Rendered faces by player UUID. Only players with a skin get in, so requests cannot grow it. */
+    private final Map<String, Head> heads = new ConcurrentHashMap<>();
     private final TemplateEngine templates = TemplateEngine.createPrecompiled(ContentType.Html);
 
     private App(Stats stats) {
@@ -46,6 +55,7 @@ public final class App {
             config.routes.get("/players", app::players);
             config.routes.get("/players/{name}", app::player);
             config.routes.get("/entries/{id}", app::entry);
+            config.routes.get("/heads/{uuid}.png", app::head);
         }).start();
         Runtime.getRuntime().addShutdownHook(new Thread(db::close));
     }
@@ -53,6 +63,7 @@ public final class App {
     private void home(Context ctx) {
         render(ctx, "home.jte", Map.of(
                 "totals", stats.totals(),
+                "descent", stats.descent(),
                 "records", stats.records(),
                 "recent", stats.recentEntries(12),
                 "weekly", stats.personalBests(0, Fmt.weekStart(), 8)));
@@ -111,6 +122,27 @@ public final class App {
             return;
         }
         render(ctx, "entry.jte", Map.of("entry", entry, "fights", stats.fights(id)));
+    }
+
+    /** A player's face, cut from the skin the plugin stored. 404 when there is none; the page then shows an initial. */
+    private void head(Context ctx) {
+        String uuid = ctx.pathParam("uuid").toLowerCase();
+        long now = System.currentTimeMillis();
+        Head head = uuid.matches("[0-9a-f-]{32,36}") ? heads.get(uuid) : null;
+        if (head == null || now - head.at() > HEAD_TTL_MS) {
+            byte[] skin = uuid.matches("[0-9a-f-]{32,36}") ? stats.skin(uuid) : null;
+            byte[] png = skin == null ? null : Heads.face(skin);
+            if (png == null) {
+                heads.remove(uuid);
+                ctx.status(404);
+                return;
+            }
+            head = new Head(png, now);
+            heads.put(uuid, head);
+        }
+        ctx.header("Cache-Control", "public, max-age=600");
+        ctx.contentType("image/png");
+        ctx.result(head.png());
     }
 
     private void notFound(Context ctx, String message) {

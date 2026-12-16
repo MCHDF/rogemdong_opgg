@@ -32,6 +32,8 @@ jte {
 
 application {
     mainClass = 'moe.mchdf.web.App'
+    // Faces are drawn with java.awt images; no display is ever needed.
+    applicationDefaultJvmArgs = ['-Djava.awt.headless=true']
 }
 
 tasks.named('run') {
@@ -44,6 +46,7 @@ tasks.register('seed', JavaExec) {
     description = 'Creates dungeon.db filled with sample entries.'
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'moe.mchdf.web.SampleData'
+    jvmArgs '-Djava.awt.headless=true'
     workingDir = projectDir
 }
 

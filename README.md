@@ -34,7 +34,7 @@ MC 서버와 **같은 머신**에서 돌린다. 플러그인이 WAL 모드로 �
 
 | 테이블 | 언제 쓰나 (플러그인 쪽) |
 |---|---|
-| `players` | 입장할 때 UUID·이름·닉네임 갱신 |
+| `players` | 입장할 때 UUID·이름·닉네임 갱신. `skin`에는 스킨 PNG(접속한 플레이어의 `PlayerProfile` 텍스처 URL에서 받은 것)를 넣는다 |
 | `entries` | 입장 때 한 줄 INSERT(`ended_at` NULL), 판이 끝날 때 결과·회차·최대 깊이 UPDATE |
 | `entry_players` | 입장 때 INSERT, 그 플레이어가 나갈 때(`finish`) 결과·깊이·무기·보상 UPDATE |
 | `boss_fights` | 보스 처치 또는 전멸 때 INSERT |
@@ -45,6 +45,11 @@ MC 서버와 **같은 머신**에서 돌린다. 플러그인이 WAL 모드로 �
 - 판 상태는 재시작을 넘기지 않으므로, 시작 시 `ended_at IS NULL`인 판은 `abandon`으로 닫는다.
 - `Names.java`의 보스·무기·단계 이름표는 플러그인 `BossType`·`WeaponFamily`·`WeaponSpec`을 옮긴 것 → 보스를 추가하면 함께 고친다.
 
+## 플레이어 머리
+
+`/heads/{uuid}.png`가 `players.skin`에서 얼굴(머리 앞면 + 모자 레이어)을 잘라 64×64 PNG로 준다(`Heads.java`, 5분 캐시).
+스킨이 없으면 404이고, 화면은 이름 첫 글자 아이콘으로 대체한다. 외부 스킨 서비스에 의존하지 않는다.
+
 ## 외부 자원
 
-브라우저가 Pretendard 폰트(jsDelivr)와 플레이어 머리(mc-heads.net)를 불러온다. 못 불러오면 시스템 폰트와 이름 첫 글자 아이콘으로 대체된다.
+브라우저가 jsDelivr에서 Pretendard(본문)와 Galmuri(숫자·깊이 배지용 픽셀 글꼴, OFL)를 불러온다. 못 불러오면 시스템 글꼴로 대체된다.

@@ -11,14 +11,19 @@
     <meta property="og:title" content="${title} · 로겜동 던전 전적">
     <meta property="og:description" content="로겜동 서버 던전의 판 기록, 랭킹, 보스 기록">
     <link rel="preconnect" href="https://cdn.jsdelivr.net">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/galmuri.css">
     <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <header class="top">
     <div class="wrap top-inner">
         <a class="brand" href="/">
-            <span class="brand-mark" aria-hidden="true"></span>
+            <svg class="brand-mark" viewBox="0 0 8 8" aria-hidden="true" shape-rendering="crispEdges">
+                <rect x="0" y="0" width="8" height="2" fill="#5fae4e"/><rect x="0" y="2" width="8" height="1" fill="#7a5537"/>
+                <rect x="0" y="3" width="6" height="2" fill="#6fd08c"/><rect x="0" y="5" width="4" height="2" fill="#4fc3e8"/>
+                <rect x="0" y="7" width="2" height="1" fill="#ff5f7e"/>
+            </svg>
             <span>로겜동 <b>던전 전적</b></span>
         </a>
         <nav class="nav">

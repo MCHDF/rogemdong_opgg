@@ -1,5 +1,8 @@
 package moe.mchdf.web;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -89,12 +92,15 @@ public final class SampleData {
     private int fill(int count) throws Exception {
         long now = System.currentTimeMillis();
         long day = 86_400_000L;
-        try (PreparedStatement ps = c.prepareStatement("INSERT INTO players (uuid, name, nick, last_seen) VALUES (?, ?, ?, ?)")) {
+        try (PreparedStatement ps = c.prepareStatement(
+                "INSERT INTO players (uuid, name, nick, last_seen, skin) VALUES (?, ?, ?, ?, ?)")) {
             for (Sample s : PLAYERS) {
                 ps.setString(1, uuid(s));
                 ps.setString(2, s.name);
                 ps.setString(3, s.nick);
                 ps.setLong(4, now - random.nextInt(3) * day);
+                // One player has no skin stored yet, so the initial fallback shows up too.
+                ps.setBytes(5, s.name.equals("chopa") ? null : skin(s.name));
                 ps.executeUpdate();
             }
         }
@@ -268,6 +274,69 @@ public final class SampleData {
             }
             insertFight.executeUpdate();
         }
+    }
+
+    /**
+     * Draws a made-up 64x64 skin: only the head front and the hat layer over it, which is all the site reads.
+     * Each name always gets the same face.
+     */
+    private static byte[] skin(String name) throws java.io.IOException {
+        Random r = new Random(name.hashCode());
+        int[] tones = {0xF2C9A0, 0xE0AC80, 0xC68E62, 0x9E6B47, 0xF5D7BE};
+        int[] hairs = {0x2B1B12, 0x4A2F1F, 0x7A4B26, 0xC9A15A, 0x1C1C24, 0xB5462E, 0xE8E2D0, 0x3B5A8F};
+        int[] eyes = {0x3A6FD8, 0x3E8E4E, 0x5B3A1E, 0x7A42C2, 0x2F2F38};
+        int tone = tones[r.nextInt(tones.length)];
+        int hair = hairs[r.nextInt(hairs.length)];
+        int eye = eyes[r.nextInt(eyes.length)];
+        int fringe = r.nextInt(3);
+        int extra = r.nextInt(5); // 0 none, 1 iron helmet, 2 hood, 3 headband, 4 glasses
+        int cloth = new int[]{0x3C6E91, 0x8E3B46, 0x4F7A3A, 0x6B4E9B, 0xC27A2C}[r.nextInt(5)];
+
+        BufferedImage img = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < 8; y++) {
+            for (int x = 0; x < 8; x++) {
+                int c = tone;
+                boolean hairPx = y < 2 || (y == 2 && (x < 1 + fringe || x > 6 - (fringe == 2 ? 2 : 0)))
+                        || ((x == 0 || x == 7) && y < 4 + fringe % 2);
+                if (hairPx) c = hair;
+                if (y == 4 && (x == 1 || x == 6)) c = 0xFFFFFF;
+                if (y == 4 && (x == 2 || x == 5)) c = eye;
+                if (y == 5 && (x == 3 || x == 4)) c = shade(tone, 0.86);
+                if (y == 6 && (x == 3 || x == 4)) c = shade(tone, 0.62);
+                img.setRGB(8 + x, 8 + y, 0xFF000000 | shade(c, 0.93 + r.nextDouble() * 0.12));
+
+                int hat = 0;
+                switch (extra) {
+                    case 1 -> { // iron helmet: dome and cheek guards
+                        if (y < 2 || ((x == 0 || x == 7) && y < 6)) hat = shade(0xB9BEC6, y == 0 ? 1.08 : 0.92);
+                        if (y == 1 && x > 0 && x < 7) hat = 0x8D939C;
+                    }
+                    case 2 -> { // hood shading the forehead
+                        if (y < 2 || x == 0 || x == 7) hat = shade(cloth, x == 0 || x == 7 ? 0.8 : 1.0);
+                    }
+                    case 3 -> { // headband
+                        if (y == 2) hat = cloth;
+                    }
+                    case 4 -> { // glasses
+                        if (y == 4 && x != 3 && x != 4) hat = (x == 1 || x == 6) ? 0x2A2A2A : 0x9FD3E8;
+                        if (y == 4 && (x == 3 || x == 4)) hat = 0x2A2A2A;
+                    }
+                    default -> {
+                    }
+                }
+                if (hat != 0) img.setRGB(40 + x, 8 + y, 0xFF000000 | shade(hat, 0.95 + r.nextDouble() * 0.1));
+            }
+        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(img, "png", out);
+        return out.toByteArray();
+    }
+
+    private static int shade(int rgb, double f) {
+        int red = (int) Math.min(255, (rgb >> 16 & 0xFF) * f);
+        int green = (int) Math.min(255, (rgb >> 8 & 0xFF) * f);
+        int blue = (int) Math.min(255, (rgb & 0xFF) * f);
+        return red << 16 | green << 8 | blue;
     }
 
     private static List<State> standing(Map<Sample, State> party) {

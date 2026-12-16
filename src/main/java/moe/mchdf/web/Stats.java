@@ -31,7 +31,36 @@ public final class Stats {
                 db.count("SELECT COUNT(*) FROM entries WHERE started_at >= ?", Fmt.weekStart()),
                 db.count("SELECT COUNT(*) FROM boss_fights WHERE result = 'kill'"),
                 db.count("SELECT COUNT(DISTINCT uuid) FROM entry_players"),
-                db.count("SELECT COALESCE(SUM(runs_cleared), 0) FROM entries"));
+                db.count("SELECT COALESCE(SUM(runs_cleared), 0) FROM entries"),
+                (int) db.count("SELECT COALESCE(MAX(max_depth), 0) FROM entries WHERE ended_at IS NOT NULL"));
+    }
+
+    /** The share of finished entries that reached each depth, from D1 down to the record. */
+    public Descent descent() {
+        Map<Integer, Long> ended = new HashMap<>();
+        db.list("""
+                SELECT max_depth, COUNT(*) AS n FROM entries
+                WHERE ended_at IS NOT NULL AND max_depth > 0 GROUP BY max_depth""",
+                rs -> ended.put(rs.getInt("max_depth"), rs.getLong("n")));
+        int deepest = ended.keySet().stream().mapToInt(Integer::intValue).max().orElse(0);
+        long total = ended.values().stream().mapToLong(Long::longValue).sum();
+        List<Step> steps = new ArrayList<>();
+        int half = 0;
+        long reached = total;
+        for (int depth = 1; depth <= deepest; depth++) {
+            double share = (double) reached / total;
+            if (half == 0 && share < 0.5) half = depth;
+            // Label the first depth of each zone and the record, so the chart reads without a y axis.
+            boolean labeled = depth == 1 || depth == 3 || depth == 5 || depth == 9 || depth == deepest;
+            steps.add(new Step(depth, reached, share, labeled));
+            reached -= ended.getOrDefault(depth, 0L);
+        }
+        return new Descent(steps, total, half);
+    }
+
+    /** The stored skin PNG of a player, or null. */
+    public byte[] skin(String uuid) {
+        return db.one("SELECT skin FROM players WHERE uuid = ?", rs -> rs.getBytes(1), uuid);
     }
 
     public List<Entry> recentEntries(int limit) {

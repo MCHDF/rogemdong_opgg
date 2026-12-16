@@ -6,7 +6,8 @@ CREATE TABLE IF NOT EXISTS players (
     uuid      TEXT PRIMARY KEY,
     name      TEXT NOT NULL,          -- Minecraft name at last sight
     nick      TEXT,                   -- /nick as plain text, NULL when unset
-    last_seen INTEGER NOT NULL
+    last_seen INTEGER NOT NULL,
+    skin      BLOB                    -- the player's skin PNG (64x64 or legacy 64x32), NULL until known
 );
 CREATE INDEX IF NOT EXISTS players_name ON players (name COLLATE NOCASE);
 

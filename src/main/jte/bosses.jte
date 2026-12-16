@@ -26,7 +26,7 @@
                             <a class="boss-best" href="/entries/${b.bestEntryId()}">
                                 <span class="dim">최단 · ${Names.partySize(b.bestPartySize())}</span>
                                 <span class="party">
-                                    @for(var p : b.bestParty())@template.tag.avatar(player = p, size = 18)@endfor
+                                    <span class="stack">@for(var p : b.bestParty())@template.tag.avatar(player = p, size = 22)@endfor</span>
                                     <span class="party-names">@for(var p : b.bestParty())<span>${p.display()}</span>@endfor</span>
                                 </span>
                             </a>

@@ -48,7 +48,9 @@ public final class Fmt {
         return (tenths / 600) + ":" + String.format("%02d", tenths / 10 % 60) + "." + (tenths % 10);
     }
 
+    /** "45%"; a share above zero that would round to 0% reads "<1%". */
     public static String percent(double fraction) {
+        if (fraction > 0 && fraction < 0.005) return "<1%";
         return Math.round(fraction * 100) + "%";
     }
 

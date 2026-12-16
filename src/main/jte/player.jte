@@ -15,7 +15,7 @@
   long weaponTotal = Math.max(1, weapons.stream().mapToLong(Count::count).sum());}
 @template.layout(title = p.display(), nav = "players", content = @`
     <section class="profile">
-        @template.tag.avatar(player = p, size = 72)
+        @template.tag.avatar(player = p, size = 96)
         <div>
             <h1>${p.display()}</h1>
             <p class="dim">${p.name()}@if(profile.lastPlayed() != null) · 마지막 판 ${Fmt.ago(profile.lastPlayed())}@endif</p>
