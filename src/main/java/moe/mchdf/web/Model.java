@@ -108,6 +108,42 @@ public final class Model {
         }
     }
 
+    /** One page of a player's entries in the chosen order. Pages count from 1. */
+    public record EntryPage(String path, List<Entry> entries, Stats.EntryOrder order, boolean ascending, int page,
+                            int pages, long total) {
+        /** Link to this list with another order, page or direction; the anchor keeps the list in view. */
+        public String link(Stats.EntryOrder order, boolean ascending, int page) {
+            StringBuilder q = new StringBuilder();
+            if (order != Stats.EntryOrder.DATE) q.append("&sort=").append(order.key);
+            if (ascending != order.startsAscending) q.append("&dir=").append(ascending ? "asc" : "desc");
+            if (page > 1) q.append("&page=").append(page);
+            return path + (q.isEmpty() ? "" : "?" + q.substring(1)) + "#records";
+        }
+
+        public String page(int page) {
+            return link(order, ascending, page);
+        }
+
+        /** Clicking the order in use flips it; another order starts from its natural direction, first page. */
+        public String sortBy(Stats.EntryOrder other) {
+            return other == order ? link(order, !ascending, 1) : link(other, other.startsAscending, 1);
+        }
+
+        public String describe() {
+            return ascending ? order.ascending : order.descending;
+        }
+
+        /** Page numbers to show: the first, the last and two around the current one; 0 marks a gap. */
+        public List<Integer> numbers() {
+            List<Integer> out = new java.util.ArrayList<>();
+            for (int i = 1; i <= pages; i++) {
+                if (i == 1 || i == pages || Math.abs(i - page) <= 2) out.add(i);
+                else if (!out.isEmpty() && out.getLast() != 0) out.add(0);
+            }
+            return out;
+        }
+    }
+
     public record Count(String key, long count) {
     }
 

@@ -213,9 +213,51 @@ public final class Stats {
     }
 
     public List<Entry> playerEntries(PlayerRef p, int limit) {
+        return playerEntries(p, EntryOrder.DATE, false, limit, 0);
+    }
+
+    /** One page of the player's entries. Depth and runs are the player's own, which can be less than the party's. */
+    public List<Entry> playerEntries(PlayerRef p, EntryOrder order, boolean ascending, int limit, int offset) {
+        String dir = ascending ? "ASC" : "DESC";
+        // Entries still running have no time yet: they go last in either direction.
+        String by = switch (order) {
+            case DATE -> "e.started_at " + dir;
+            case TIME -> "e.ended_at IS NULL, e.ended_at - e.started_at " + dir + ", e.started_at DESC";
+            case DEPTH -> "ep.depth " + dir + ", ep.runs_cleared " + dir + ", e.started_at DESC";
+            case RUNS -> "ep.runs_cleared " + dir + ", ep.depth " + dir + ", e.started_at DESC";
+        };
         return withMembers(db.list("""
                 SELECT %s FROM entries e JOIN entry_players ep ON ep.entry_id = e.id AND ep.uuid = ?
-                ORDER BY e.started_at DESC LIMIT ?""".formatted(ENTRY_COLUMNS), Stats::entry, p.uuid(), limit));
+                ORDER BY %s LIMIT ? OFFSET ?""".formatted(ENTRY_COLUMNS, by),
+                Stats::entry, p.uuid(), limit, offset));
+    }
+
+    /** What a player's entry list can be sorted by, with the words for each direction. */
+    public enum EntryOrder {
+        DATE("date", "날짜", "최근 판부터", "오래된 판부터", false),
+        TIME("time", "걸린 시간", "오래 걸린 판부터", "빨리 끝난 판부터", true),
+        DEPTH("depth", "깊이", "깊이 간 판부터", "얕은 판부터", false),
+        RUNS("runs", "회차", "회차를 많이 깬 판부터", "회차를 적게 깬 판부터", false);
+
+        public final String key;
+        public final String label;
+        public final String descending;
+        public final String ascending;
+        /** The direction a first click picks: newest, fastest, deepest, most runs. */
+        public final boolean startsAscending;
+
+        EntryOrder(String key, String label, String descending, String ascending, boolean startsAscending) {
+            this.key = key;
+            this.label = label;
+            this.descending = descending;
+            this.ascending = ascending;
+            this.startsAscending = startsAscending;
+        }
+
+        public static EntryOrder of(String key) {
+            for (EntryOrder o : values()) if (o.key.equals(key)) return o;
+            return DATE;
+        }
     }
 
     public List<Partner> partners(PlayerRef p, int limit) {

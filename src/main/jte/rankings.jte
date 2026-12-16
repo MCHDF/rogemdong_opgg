@@ -37,11 +37,11 @@
                             <td class="rank-no">${rank}</td>
                             <td><a href="${e.url()}">@template.tag.depth(depth = e.maxDepth())</a></td>
                             <td>${e.runsCleared()}</td>
-                            <td class="party-cell">
+                            <td><div class="party-cell">
                                 @for(var m : e.members())
                                     @template.tag.player(player = m.player(), size = 20)
                                 @endfor
-                            </td>
+                            </div></td>
                             <td class="num">${Fmt.duration(e.durationMs())}</td>
                             <td class="num dim">${Fmt.dateTime(e.startedAt())}</td>
                         </tr>

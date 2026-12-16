@@ -24,6 +24,9 @@ public final class App {
     /** How long a rendered face is reused before the skin is read again. */
     private static final long HEAD_TTL_MS = 5 * 60_000L;
 
+    /** Entries per page of a player's record list. */
+    private static final int PAGE_SIZE = 10;
+
     private record Head(byte[] png, long at) {
     }
 
@@ -100,12 +103,21 @@ public final class App {
             notFound(ctx, "그런 이름의 플레이어 기록이 없어요.");
             return;
         }
-        render(ctx, "player.jte", Map.of(
-                "profile", stats.profile(p),
-                "weapons", stats.weapons(p),
-                "bosses", stats.playerBosses(p),
-                "partners", stats.partners(p, 6),
-                "entries", stats.playerEntries(p, 30)));
+        Model.Profile profile = stats.profile(p);
+        Stats.EntryOrder order = Stats.EntryOrder.of(ctx.queryParam("sort"));
+        String dir = ctx.queryParam("dir");
+        boolean ascending = dir == null ? order.startsAscending : "asc".equals(dir);
+        int pages = (int) Math.max(1, (profile.entries() + PAGE_SIZE - 1) / PAGE_SIZE);
+        int page = parseInt(ctx.queryParam("page"), 1, 1, pages);
+        Map<String, Object> params = new HashMap<>();
+        params.put("profile", profile);
+        params.put("weapons", stats.weapons(p));
+        params.put("bosses", stats.playerBosses(p));
+        params.put("partners", stats.partners(p, 6));
+        params.put("recent", stats.playerEntries(p, 30));
+        params.put("list", new Model.EntryPage(p.url(), stats.playerEntries(p, order, ascending, PAGE_SIZE, (page - 1) * PAGE_SIZE),
+                order, ascending, page, pages, profile.entries()));
+        render(ctx, "player.jte", params);
     }
 
     private void entry(Context ctx) {

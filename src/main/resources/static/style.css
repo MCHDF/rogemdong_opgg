@@ -277,6 +277,27 @@ main.wrap { padding-top: 44px; padding-bottom: 72px; }
 .chip:hover { color: var(--text); }
 .chip.on { background: var(--gold); color: var(--gold-ink); }
 
+/* ---- a player's entry list: sort chips and pages ---- */
+.section-title .count { font-family: var(--pixel); font-size: 14px; color: var(--dim); font-weight: 700; }
+.list-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 12px; }
+.list-tools .chip { min-height: 34px; padding: 0 12px; }
+.chip .dir { margin-left: 5px; font-family: var(--pixel); }
+.list-tools .dim { font-size: 14px; }
+.records-table td.sorted { color: var(--text); font-weight: 700; }
+.records-table td.sorted.dim { color: var(--soft); }
+.pager { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin-top: 16px; }
+.pager a, .pager span {
+    display: inline-flex; align-items: center; justify-content: center; min-width: 38px; height: 38px; padding: 0 10px;
+    border-radius: 3px; font-family: var(--pixel); font-weight: 700; font-size: 14px;
+    background: var(--panel); border: 1px solid var(--line); color: var(--soft);
+}
+.pager a:hover { color: var(--text); border-color: var(--line-2); }
+.pager .on { background: var(--gold); border-color: var(--gold); color: var(--gold-ink); }
+.pager .off { opacity: .35; }
+.pager .gap { background: none; border: 0; min-width: 20px; padding: 0; color: var(--dim); }
+:target { scroll-margin-top: 84px; }
+@media (max-width: 640px) { :target { scroll-margin-top: 150px; } }
+
 /* ---- bosses ---- */
 .zone-title { color: var(--c); }
 .zone-title::before { content: ""; width: 10px; height: 10px; background: var(--c); align-self: center; box-shadow: 0 2px 0 color-mix(in srgb, var(--c) 50%, #000); }
@@ -374,4 +395,8 @@ main.wrap { padding-top: 44px; padding-bottom: 72px; }
     .fight .size, .fight .awakened { display: none; }
     .profile { flex-wrap: wrap; }
     .table th:nth-child(n+5), .table td:nth-child(n+5) { display: none; }
+    /* The column a list is sorted by stays, so the order still makes sense on a phone. */
+    .records-table th:nth-child(4), .records-table td:nth-child(4) { display: none; }
+    .records-table:has(td.sorted:nth-child(6)) th:nth-child(6), .records-table td.sorted:nth-child(6),
+    .records-table:has(td.sorted:nth-child(7)) th:nth-child(7), .records-table td.sorted:nth-child(7) { display: table-cell; }
 }

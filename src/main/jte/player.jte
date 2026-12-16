@@ -4,13 +4,15 @@
 @import moe.mchdf.web.Model.*
 @import moe.mchdf.web.Names
 @import moe.mchdf.web.Fmt
+@import moe.mchdf.web.Stats.EntryOrder
 @param Profile profile
 @param List<Count> weapons
 @param List<PlayerBoss> bosses
 @param List<Partner> partners
-@param List<Entry> entries
+@param List<Entry> recent
+@param EntryPage list
 !{var p = profile.player();
-  var history = new ArrayList<>(entries); Collections.reverse(history);
+  var history = new ArrayList<>(recent); Collections.reverse(history);
   int maxDepth = Math.max(1, history.stream().mapToInt(Entry::maxDepth).max().orElse(1));
   long weaponTotal = Math.max(1, weapons.stream().mapToLong(Count::count).sum());}
 @template.layout(title = p.display(), nav = "players", content = @`
@@ -83,27 +85,52 @@
         </aside>
     </div>
 
-    <h2 class="section-title">판 기록</h2>
-    <table class="table card">
+    <h2 class="section-title" id="records">판 기록 <span class="count">${Fmt.number(list.total())}판</span></h2>
+    <div class="list-tools">
+        <nav class="chips" aria-label="정렬">
+            @for(var o : EntryOrder.values())
+                <a class="chip ${o == list.order() ? "on" : ""}" href="${list.sortBy(o)}"
+                   title="${o == list.order() ? "누르면 반대로" : ""}">${o.label}@if(o == list.order())<span class="dir">${list.ascending() ? "↑" : "↓"}</span>@endif</a>
+            @endfor
+        </nav>
+        <span class="dim">${list.describe()}</span>
+    </div>
+    @if(list.entries().isEmpty())
+        <p class="dim card pad">아직 기록이 없어요.</p>
+    @else
+    !{var sorted = list.order();}
+    <table class="table card records-table">
         <thead><tr><th>결과</th><th>깊이</th><th>회차</th><th>무기</th><th>파티</th><th class="num">시간</th><th class="num">날짜</th></tr></thead>
         <tbody>
-        @for(var e : entries)
+        @for(var e : list.entries())
             !{var me = e.members().stream().filter(m -> m.player().uuid().equals(p.uuid())).findFirst().orElse(null);}
             <tr>
                 <td><span class="pill r-${me == null || me.result() == null ? "live" : me.result()}">${Names.playerResult(me == null ? null : me.result())}</span></td>
-                <td><a href="${e.url()}">@template.tag.depth(depth = me == null ? e.maxDepth() : me.depth())</a></td>
-                <td>${me == null ? 0 : me.runsCleared()}</td>
+                <td class="${sorted == EntryOrder.DEPTH ? "sorted" : ""}"><a href="${e.url()}">@template.tag.depth(depth = me == null ? e.maxDepth() : me.depth())</a></td>
+                <td class="${sorted == EntryOrder.RUNS ? "sorted" : ""}">${me == null ? 0 : me.runsCleared()}</td>
                 <td>@if(me != null && me.weaponTier() != null)<span class="tier t${me.weaponTier()}">${Names.weaponName(me.weapon(), me.weaponTier())}</span>@endif</td>
-                <td class="party-cell">
+                <td><div class="party-cell">
                     @for(var m : e.members())
                         @if(!m.player().uuid().equals(p.uuid()))@template.tag.player(player = m.player(), size = 20)@endif
                     @endfor
                     @if(e.partySize() == 1)<span class="dim">솔로</span>@endif
-                </td>
-                <td class="num">${Fmt.duration(e.durationMs())}</td>
-                <td class="num dim">${Fmt.dateTime(e.startedAt())}</td>
+                </div></td>
+                <td class="num ${sorted == EntryOrder.TIME ? "sorted" : ""}">@if(e.inProgress())<span class="dim">진행 중</span>@else${Fmt.duration(e.durationMs())}@endif</td>
+                <td class="num dim ${sorted == EntryOrder.DATE ? "sorted" : ""}">${Fmt.dateTime(e.startedAt())}</td>
             </tr>
         @endfor
         </tbody>
     </table>
+    @endif
+    @if(list.pages() > 1)
+        <nav class="pager" aria-label="페이지">
+            @if(list.page() > 1)<a href="${list.page(list.page() - 1)}" rel="prev">이전</a>@else<span class="off">이전</span>@endif
+            @for(int n : list.numbers())
+                @if(n == 0)<span class="gap">…</span>
+                @elseif(n == list.page())<span class="on" aria-current="page">${n}</span>
+                @else<a href="${list.page(n)}">${n}</a>@endif
+            @endfor
+            @if(list.page() < list.pages())<a href="${list.page(list.page() + 1)}" rel="next">다음</a>@else<span class="off">다음</span>@endif
+        </nav>
+    @endif
 `)
