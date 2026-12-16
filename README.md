@@ -3,6 +3,8 @@
 [MCUtil](https://github.com/MCHDF/MCUtil-26.3) 플러그인이 쌓는 `dungeon.db`(SQLite)를 **읽기 전용**으로 열어 던전 전적을 보여 주는 웹 서버.
 플러그인과 같은 Java·Gradle·HikariCP·sqlite-jdbc를 쓰고, 화면은 서버에서 렌더링한다(Javalin 7 + jte).
 
+**데모: https://mchdf.github.io/rogemdong_opgg/** (샘플 데이터로 만든 정적 페이지)
+
 ## 실행
 
 ```bash
@@ -22,9 +24,9 @@ MC 서버와 **같은 머신**에서 돌린다. 플러그인이 WAL 모드로 �
 
 ## 데모 (정적 페이지)
 
-`docs/demo/`는 샘플 데이터로 돌린 사이트를 통째로 긁어 만든 정적 데모다. 서버 없이 열리고, GitHub Pages로 공개할 수 있다.
+[https://mchdf.github.io/rogemdong_opgg/](https://mchdf.github.io/rogemdong_opgg/)에 공개돼 있다. `docs/demo/`는 샘플 데이터로 돌린 사이트를 통째로 긁어 만든 정적 데모라서 서버 없이 열린다.
 
-- 공개: 저장소 Settings → Pages → Source를 **Deploy from a branch**, Branch를 **`main` / `/docs`**로 두면 `https://mchdf.github.io/rogemdong_opgg/`(→ `demo/`)에 뜬다. 비공개 저장소는 GitHub 유료 플랜에서만 Pages를 쓸 수 있다.
+- 공개 설정: 저장소 Settings → Pages → Source **Deploy from a branch**, Branch **`main` / `/docs`** (켜져 있음). 루트 주소는 `demo/`로 넘어간다. `main`에 푸시하면 몇 분 안에 다시 배포된다.
 - 로컬에서 보기: `python3 -m http.server -d docs` 후 `http://localhost:8000/demo/` (`pages.json`을 fetch하므로 파일을 바로 열면 안 된다).
 - 다시 만들기: 사이트를 띄운 상태에서
   ```bash
