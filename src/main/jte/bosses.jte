@@ -3,9 +3,9 @@
 @import moe.mchdf.web.Names
 @import moe.mchdf.web.Fmt
 @param List<BossStat> bosses
-@template.layout(title = "보스", nav = "bosses", content = @`
-    <h1 class="page-title">보스 기록</h1>
-    <p class="lede">층 보스마다 도전 횟수, 처치율, 평균·최단 처치 시간이에요. 최단 기록은 파티 인원과 상관없이 가장 빠른 판이에요.</p>
+@template.layout(title = "보스 도감", nav = "bosses", content = @`
+    <h1 class="page-title">보스 도감</h1>
+    <p class="lede">층 보스 13종의 기록이에요. 보스를 누르면 패턴을 직접 재생해 볼 수 있어요. 최단 기록은 파티 인원과 상관없이 가장 빠른 판이에요.</p>
     @for(var zone : Names.Zone.values())
         <h2 class="section-title zone-title z-${zone.css}">${zone.label}</h2>
         <section class="boss-grid">
@@ -13,7 +13,7 @@
                 @if(b.boss().zone() == zone)
                     <article class="boss card z-${zone.css}">
                         <header>
-                            <h3>${b.boss().name()}</h3>
+                            <h3><a class="boss-link" href="/bosses/${b.boss().id()}">${b.boss().name()}</a></h3>
                             <span class="dim">${Fmt.number(b.fights())}회 도전</span>
                         </header>
                         <div class="bar" title="처치율 ${Fmt.percent(b.killRate())}"><span style="width:${Math.round(b.killRate() * 100)}%"></span></div>
@@ -22,6 +22,7 @@
                             <div><dt>평균</dt><dd>${b.avgKillMs() == null ? "-" : Fmt.clock(b.avgKillMs())}</dd></div>
                             <div><dt>최단</dt><dd class="best">${b.bestMs() == null ? "-" : Fmt.clock(b.bestMs())}</dd></div>
                         </dl>
+                        <a class="boss-open" href="/bosses/${b.boss().id()}">도감 · 패턴 보기</a>
                         @if(b.bestEntryId() != null)
                             <a class="boss-best" href="/entries/${b.bestEntryId()}">
                                 <span class="dim">최단 · ${Names.partySize(b.bestPartySize())}</span>

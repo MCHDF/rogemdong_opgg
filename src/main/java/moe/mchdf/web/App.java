@@ -55,6 +55,7 @@ public final class App {
             config.routes.get("/", app::home);
             config.routes.get("/rankings", app::rankings);
             config.routes.get("/bosses", app::bosses);
+            config.routes.get("/bosses/{id}", app::boss);
             config.routes.get("/players", app::players);
             config.routes.get("/players/{name}", app::player);
             config.routes.get("/entries/{id}", app::entry);
@@ -81,6 +82,15 @@ public final class App {
                 "week", week,
                 "entries", stats.topEntries(size, since, 30),
                 "bests", stats.personalBests(size, since, 15)));
+    }
+
+    private void boss(Context ctx) {
+        Model.BossDetail detail = stats.boss(ctx.pathParam("id"));
+        if (detail == null) {
+            notFound(ctx, "그런 보스는 없어요.");
+            return;
+        }
+        render(ctx, "boss.jte", Map.of("d", detail));
     }
 
     private void bosses(Context ctx) {

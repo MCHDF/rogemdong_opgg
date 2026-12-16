@@ -1,0 +1,986 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>보스 패턴 뷰어</title>
+<meta name="claude:search" content="마인크래프트 던전 보스 13종의 공격 패턴 예고와 이펙트를 위에서 내려다본 방 안에서 골라 재생하는 뷰어. 보스와 패턴, 페이즈, 각성 여부를 고르고 재생·일시정지·한 틱씩 넘기며 바닥 경고판, 돌진선, 부채꼴, 파티클, 투사체를 확인한다. 플레이어를 끌어 옮기거나 WASD로 움직여 피하기를 시험할 수 있다. 보스 패턴 시뮬레이터, 텔레그래프 미리보기.">
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/galmuri.css">
+<style>
+:root{color-scheme:dark;--bg:#121216;--panel:#1a1a20;--panel2:#22222a;--line:#2c2c35;--ink:#ecebf0;--dim:#8b8a97;--red:#ff5f7e;--gold:#ffcf4d;--teal:#4fc3e8;--pixel:"Galmuri11",monospace}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Pretendard Variable",Pretendard,system-ui,sans-serif;overflow-x:clip}
+button,select,input{font:inherit;color:inherit}
+h1,h2,h3{font-family:"Pretendard Variable",Pretendard,sans-serif;font-weight:800;letter-spacing:-.02em;margin:0;line-height:1.15}
+.band{padding-left:max(3vw,16px);padding-right:max(3vw,16px);max-width:1360px;margin-inline:auto}
+header{padding-top:22px;padding-bottom:14px;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline}
+header h1{font-size:clamp(32px,4.4vw,48px)}
+header p{margin:0;color:var(--dim);font-size:15px;max-width:62ch}
+.bosses{display:flex;gap:8px;overflow-x:auto;padding-bottom:12px;scrollbar-width:thin}
+.zone{display:flex;gap:6px;align-items:stretch;flex:none;padding:6px;border-radius:6px;background:var(--panel)}
+.zone b{writing-mode:vertical-rl;font-weight:500;font-size:13px;padding:4px 2px;border-radius:6px;color:#0d0e12;text-align:center}
+.boss{flex:none;min-height:44px;padding:6px 12px;border-radius:4px;border:1px solid var(--line);background:var(--panel2);cursor:pointer;text-align:left;line-height:1.25}
+.boss small{display:block;color:var(--dim);font-size:13px}
+.boss[aria-pressed=true]{background:var(--ink);color:#15161b;border-color:var(--ink)}
+.boss[aria-pressed=true] small{color:#4a4c55}
+.app{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,380px);gap:18px;padding-bottom:40px;align-items:start}
+@media(max-width:980px){.app{grid-template-columns:minmax(0,1fr)}}
+/* The room is 21 wide and 23.2 tall on screen: cap the width so it fits the window height, and centre it. */
+.stage{display:grid;gap:10px;width:100%;justify-self:center;max-width:min(100%,max(360px,calc((100svh - 280px) * 21 / 23.2)))}
+.wrap{position:relative;border-radius:6px;overflow:hidden;background:#0b0c10;outline:none;border:2px solid transparent}
+.wrap:focus-visible{border-color:var(--gold)}
+canvas{display:block;width:100%;touch-action:none;cursor:grab}
+.hint{position:absolute;left:10px;bottom:8px;font-size:13px;color:#c8cad3;background:rgba(10,11,15,.7);padding:3px 8px;border-radius:6px;pointer-events:none}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn{min-height:44px;padding:0 16px;border-radius:4px;border:1px solid var(--line);background:var(--panel2);cursor:pointer}
+.btn.main{background:var(--gold);border-color:var(--gold);color:#241a02;font-weight:700;min-width:104px}
+.btn:focus-visible,.boss:focus-visible,.pat:focus-visible,.chip:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+select{min-height:44px;border-radius:4px;border:1px solid var(--line);background:var(--panel2);padding:0 10px;font-size:16px}
+label.tg{display:inline-flex;gap:8px;align-items:center;min-height:44px;padding:0 6px;cursor:pointer}
+label.tg input{width:20px;height:20px;accent-color:var(--red)}
+.clock{margin-left:auto;font-family:var(--pixel);color:var(--dim);font-size:13px}
+.tl{display:flex;height:26px;border-radius:4px;overflow:hidden;background:var(--panel);font-size:13px}
+.tl span{display:flex;align-items:center;padding:0 6px;white-space:nowrap;overflow:hidden;color:#111;border-right:1px solid rgba(0,0,0,.25)}
+.tl .TELEGRAPH{background:#ef6a6a}.tl .ACTIVE{background:#f2a33a}.tl .RECOVER{background:#7d8190}.tl .STUNNED{background:#f2e24a}.tl .PHASE{background:#e8e8e8}.tl .IDLE{background:#2a2d37;color:var(--dim)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--dim)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.log{list-style:none;margin:0;padding:10px 12px;height:150px;overflow:auto;background:var(--panel);border-radius:6px;font-size:13px;line-height:1.6;font-variant-numeric:tabular-nums}
+.log li{color:var(--dim)}.log li b{color:var(--ink);font-weight:500}.log li.hit b{color:#ff8a8a}.log li.snd{color:#8f93a3}
+.side{display:grid;gap:14px}
+.card{background:var(--panel);border-radius:6px;padding:16px}
+.card h2{font-size:26px}
+.meta{display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--dim);font-size:14px;margin:6px 0 8px}
+.card p{margin:0;font-size:15px;color:#cfd0d6}
+.opts{display:grid;gap:8px}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.row>span{font-size:14px;color:var(--dim);margin-right:4px;min-width:60px}
+.chip{min-height:40px;min-width:44px;padding:0 12px;border-radius:4px;border:1px solid var(--line);background:var(--panel2);cursor:pointer;font-size:15px}
+.chip[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#15161b;font-weight:700}
+.pats{display:grid;gap:6px}
+.pats h3{font-size:15px;margin:6px 0 2px;color:var(--dim)}
+.pat{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;min-height:48px;padding:8px 12px;border-radius:4px;border:1px solid var(--line);background:var(--panel2);cursor:pointer;text-align:left}
+.pat .dot{width:12px;height:12px;border-radius:3px;background:#555}
+.pat .nm{font-weight:500}
+.pat .tag{font-size:13px;color:var(--dim);white-space:nowrap}
+.pat[aria-pressed=true]{border-color:var(--red);box-shadow:inset 0 0 0 1px var(--red);background:#2e2226}
+.pat.locked .nm{color:var(--dim)}
+.facts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;font-size:14px;margin:10px 0 0}
+.facts dt{color:var(--dim)}.facts dd{margin:0}
+.dmg{margin-top:10px;font-size:14px;color:#ffb0b0}
+.note{font-size:13px;color:var(--dim);margin-top:8px}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+header a.back{margin-left:auto;font-size:14px;color:var(--dim);text-decoration:none}header a.back:hover{color:var(--gold)}
+.embed body{background:transparent}
+.embed header.band,.embed #bosses{display:none}
+.embed .band{padding-left:0;padding-right:0}
+.embed .app{padding-bottom:4px}
+.embed .stage{max-width:min(100%,640px)}
+</style>
+</head>
+<body>
+<header class="band">
+  <h1>보스 패턴 뷰어</h1>
+  <a class="back" href="/bosses">보스 도감으로</a>
+  <p>던전 보스 13종의 예고와 공격 이펙트를 플러그인 코드와 같은 틱 단위 타이밍으로 재생해요. 위에서 내려다본 21×21 보스 방이에요.</p>
+</header>
+<nav class="band bosses" id="bosses" aria-label="보스"></nav>
+<main class="band app">
+  <section class="stage">
+    <div class="wrap" id="wrap" tabindex="0" aria-label="보스 방. 클릭 후 WASD로 P1 이동, 스페이스로 점프">
+      <canvas id="cv"></canvas>
+      <div class="hint" id="hint">끌어서 배치 · 방을 클릭한 뒤 WASD 이동, 스페이스 점프, Shift 웅크리기</div>
+    </div>
+    <div class="bar">
+      <button class="btn main" id="play">일시정지</button>
+      <button class="btn" id="restart">처음부터</button>
+      <button class="btn" id="stepb">1틱</button>
+      <select id="speed" aria-label="재생 속도"><option value="0.25">0.25배</option><option value="0.5">0.5배</option><option value="1" selected>1배</option><option value="2">2배</option></select>
+      <label class="tg"><input type="checkbox" id="loop" checked> 반복</label>
+      <label class="tg"><input type="checkbox" id="debug"> 판정 범위</label>
+      <span class="clock" id="clock">0틱</span>
+    </div>
+    <div class="tl" id="tl"></div>
+    <div class="legend"><span><i style="background:#ef6a6a"></i>예고</span><span><i style="background:#f2a33a"></i>발동·지속</span><span><i style="background:#7d8190"></i>회복</span><span><i style="background:#f2e24a"></i>기절</span><span><i style="background:#e8e8e8"></i>페이즈 전환</span><span><i style="background:#ffff55"></i>근접 발광</span><span><i style="background:#ff55ff"></i>원거리 발광</span><span><i style="background:#ff5555"></i>대형 발광</span></div>
+    <ol class="log" id="log" aria-label="이벤트 기록"></ol>
+  </section>
+  <aside class="side">
+    <div class="card" id="bossCard"></div>
+    <div class="card opts">
+      <div class="row"><span>페이즈</span><div class="row" id="phases"></div></div>
+      <div class="row"><span>플레이어</span><div class="row" id="pcount"></div></div>
+      <div class="row"><span>형태</span><label class="tg"><input type="checkbox" id="awak"> 각성</label><label class="tg"><input type="checkbox" id="echo"> 메아리 특성</label></div>
+      <div class="row"><button class="btn" id="reset">배치 초기화</button></div>
+    </div>
+    <div class="card pats" id="pats"></div>
+    <div class="card" id="info"></div>
+  </aside>
+</main>
+<script>
+{
+const QS=new URLSearchParams(location.search),EMBED=QS.has('embed');
+if(EMBED)document.documentElement.classList.add('embed');
+// ---- constants from BossFight / BossFx / BossZone ------------------------------------
+const STEP=2, AIM=8, ECHO_DELAY=20, DEG=Math.PI/180, CX=10.5, CZ=10.5;
+const ZONES=[
+  {name:'얕은 곳',d:'D1~2',tele:30,atk:5,phases:2,col:'#6fd08c'},
+  {name:'중간',d:'D3~4',tele:24,atk:7,phases:3,col:'#4fc3e8'},
+  {name:'깊은 곳',d:'D5~8',tele:20,atk:9,phases:3,col:'#a98bff'},
+  {name:'심연',d:'D9~',tele:16,atk:12,phases:4,col:'#ff5f7e'}];
+const MELEE='#ffff55', RANGED='#ff55ff', BIG='#ff5555';
+const GLOWNAME={[MELEE]:'근접(노랑)',[RANGED]:'원거리(분홍)',[BIG]:'대형(빨강)'};
+const C={RED:'#e03030',GREEN:'#50c850',BLUE:'#60b0ff',PURPLE:'#a050d0',WHITE:'#f0f0f0',SAND:'#d8c080',TEAL:'#20b8b8',GRAY:'#8b8b8b',SHADOW:'#302040',HEART:'#ff9020',ROOT:'#c8c8b8',YELLOW:'#ffd400'};
+const MAT={red:'rgba(214,52,52,.42)',lime:'rgba(120,214,60,.42)',white:'rgba(250,250,250,.75)',lblue:'rgba(120,190,255,.42)',purple:'rgba(150,70,210,.45)',cyan:'rgba(30,160,170,.45)'};
+const BLOCKCOL={sand:'#dccf9e',sandstone:'#d1c08a',stone:'#8a8a8a',packed_ice:'#9ec0f5',gold:'#f5cd3b',heart:'#b0643a',pale_moss:'#c9cbb8',shrieker:'#2f5a5c'};
+const MOBS={
+  bogged:{w:.6,h:1.99,col:'#55703a',col2:'#a3b27a',eye:'#d8ff70'},
+  husk:{w:.6,h:1.95,col:'#8f7c50',col2:'#556a76',eye:'#1d1d1d'},
+  slime:{w:.52,h:.52,col:'#6cc349',col2:'#4e9a33',eye:'#1d3b12',cube:1},
+  magma:{w:.52,h:.52,col:'#4a1e0e',col2:'#ff7a1a',eye:'#ffd24a',cube:1},
+  breeze:{w:.6,h:1.77,col:'#a7c6e6',col2:'#7d6bd1',eye:'#ffffff'},
+  witch:{w:.6,h:1.95,col:'#4b2a6b',col2:'#3f8a3a',eye:'#5dd65d'},
+  stray:{w:.6,h:1.99,col:'#a3bcc4',col2:'#5c7680',eye:'#202020'},
+  ravager:{w:1.95,h:2.2,col:'#5e5652',col2:'#3a3330',eye:'#111'},
+  pillager:{w:.6,h:1.95,col:'#4e5a63',col2:'#9a8b7a',eye:'#222'},
+  evoker:{w:.6,h:1.95,col:'#3d3f45',col2:'#a8925f',eye:'#2e8a3a'},
+  vex:{w:.4,h:.8,col:'#9fb1c9',col2:'#e0e8ff',eye:'#ff4040',fly:1},
+  vindicator:{w:.6,h:1.95,col:'#3b4a55',col2:'#a9a9a9',eye:'#222'},
+  brute:{w:.6,h:1.95,col:'#c99060',col2:'#3a2a1c',eye:'#222'},
+  hoglin:{w:1.4,h:1.4,col:'#a0664a',col2:'#e6c7a0',eye:'#222'},
+  zoglin:{w:1.4,h:1.4,col:'#c48ea0',col2:'#e6dcc0',eye:'#222'},
+  blaze:{w:.6,h:1.8,col:'#f2b51c',col2:'#ff7a00',eye:'#222'},
+  wither_skeleton:{w:.7,h:2.4,col:'#262626',col2:'#4a4a4a',eye:'#9a9a9a'},
+  creaking:{w:.9,h:2.7,col:'#8a7d70',col2:'#4b4036',eye:'#ff9020'},
+  warden:{w:.9,h:2.9,col:'#10404b',col2:'#2fd6d6',eye:'#5ef'},
+  player:{w:.6,h:1.8,col:'#c9926b',col2:'#2f7fd1',eye:'#3a2a7a'}};
+
+// ---- small math -----------------------------------------------------------------------
+const rnd=Math.random, hyp=Math.hypot, clampN=(v,a,b)=>Math.max(a,Math.min(b,v));
+const fdist=(a,b)=>hyp(a.x-b.x,a.z-b.z);
+const norm=v=>{const l=hyp(v.x,v.z)||1;return{x:v.x/l,z:v.z/l}};
+function fdir(a,b){const x=b.x-a.x,z=b.z-a.z,l=hyp(x,z);if(l<1e-2){const t=rnd()*Math.PI*2;return{x:Math.cos(t),z:Math.sin(t)}}return{x:x/l,z:z/l}}
+const rot=(v,r)=>{const c=Math.cos(r),s=Math.sin(r);return{x:v.x*c-v.z*s,z:v.x*s+v.z*c}};
+const at=(p,dy=0)=>({x:p.x,y:(p.y||0)+dy,z:p.z});
+const off=(p,v,k=1,dy=0)=>({x:p.x+v.x*k,y:(p.y||0)+dy,z:p.z+v.z*k});
+const gauss=()=>{let u=0,v=0;while(!u)u=rnd();while(!v)v=rnd();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)};
+const sec=t=>(t/20).toFixed(t%20?2:0).replace(/0$/,'')+'초';
+
+// ---- particles ------------------------------------------------------------------------
+const PT={
+  DUST:{life:[10,22],size:.13},SPORE_BLOSSOM_AIR:{col:'#9ad67f',life:[30,50],size:.11,vy:-.01},
+  FLAME:{col:'#ffa020',life:[8,18],size:.14,vy:.02},CLOUD:{col:'#eef4ff',life:[12,24],size:.28},
+  SNOWFLAKE:{col:'#ffffff',life:[20,36],size:.09,vy:-.03},BLOCK:{life:[10,22],size:.13,g:.04},
+  EXPLOSION:{col:'#d6d6d6',life:[8,14],size:1.1,kind:'puff'},SWEEP_ATTACK:{col:'#ffffff',life:[6,8],size:.9,kind:'sweep'},
+  CRIT:{col:'#d6deff',life:[8,16],size:.1,g:.03},WITCH:{col:'#b050e0',life:[12,22],size:.13,vy:.03},
+  PORTAL:{col:'#a040ff',life:[16,30],size:.12},END_ROD:{col:'#fffbe0',life:[20,40],size:.1},
+  SQUID_INK:{col:'#0d0a12',life:[14,24],size:.26},LARGE_SMOKE:{col:'#3a3a3a',life:[16,30],size:.42,vy:.03},
+  SMOKE:{col:'#5a5a5a',life:[12,24],size:.2,vy:.02},SONIC_BOOM:{col:'#6ef0e8',life:[14,16],size:1.3,kind:'sonic'},
+  SCULK_SOUL:{col:'#3ce8f0',life:[20,40],size:.15,vy:.03},HEART:{col:'#ff3050',life:[14,20],size:.26,kind:'heart',vy:.03},
+  POOF:{col:'#ffffff',life:[8,16],size:.25},LAVA:{col:'#ff6010',life:[16,28],size:.14,g:.03,up:.25},
+  ITEM_SLIME:{col:'#7ed957',life:[10,20],size:.14,g:.04,up:.2},GUST_EMITTER_LARGE:{col:'#e8f4ff',life:[16,18],size:3,kind:'gust'},
+  GUST:{col:'#e8f4ff',life:[8,10],size:1.2,kind:'gust'},PALE_OAK_LEAVES:{col:'#dcd8cc',life:[30,50],size:.14,vy:-.02},
+  SPELL:{life:[8,14],size:.12,vy:.04}};
+
+// ---- the fight (a port of BossFight) --------------------------------------------------
+class Pat{
+  constructor(id,name){Object.assign(this,{id,name,wt:1,cd:100,tele:-1,rtele:-1,act:0,rec:20,minP:1,maxP:99,isBig:false,isUrgent:false,frz:true,glw:null,snd:null,pitch:1,cond:'',reps:()=>1,dmgText:'',descText:'',
+    hStart(){},hTel(){},hFire(){},hAct(){return true},hEnd(){},hCancel(){}})}
+  weight(n){this.wt=n;return this} cooldown(n){this.cd=n;return this} telegraph(n){this.tele=n;return this}
+  active(n){this.act=n;return this} recover(n){this.rec=n;return this} phases(a,b){this.minP=a;this.maxP=b;return this}
+  fromPhase(a){this.minP=a;return this} big(){this.isBig=true;return this} urgent(){this.isUrgent=true;return this}
+  mobile(){this.frz=false;return this} glow(c){this.glw=c;return this} sound(s,p){this.snd=s;this.pitch=p;return this}
+  when(t){this.cond=t;return this} repeats(fn){this.reps=fn;return this} repeatTelegraph(n){this.rtele=n;return this}
+  onStart(f){this.hStart=f;return this} onTelegraph(f){this.hTel=f;return this} onFire(f){this.hFire=f;return this}
+  onActive(f){this.hAct=f;return this} onEnd(f){this.hEnd=f;return this} onCancel(f){this.hCancel=f;return this}
+  dmg(t){this.dmgText=t;return this} desc(t){this.descText=t;return this}
+}
+
+function ent(o){return Object.assign({x:CX,y:0,z:CZ,vx:0,vy:0,vz:0,px:CX,py:0,pz:CZ,fx:0,fz:1,scale:1,scaleMul:1,hover:-1,fx2:{}},o)}
+
+class Fight{
+  constructor(def,o){
+    this.def=def;this.o=o;this.zone=ZONES[def.zone];this.telegraph=this.zone.tele;this.atkBase=this.zone.atk;
+    this.awakened=o.awakened;this.echo=o.echo;this.phases=this.zone.phases+(o.awakened?1:0);this.phase=Math.min(o.phase,this.phases);
+    this.age=0;this.tk=0;this.tickers=[];this.props=[];this.plates=[];this.parts=[];this.projs=[];this.summons=[];this.blocks=new Map();
+    this.floats=[];this.subs=[];this.debugs=[];this.state='IDLE';this.segs=[];this.cur=null;this.motion=null;this.telLen=0;
+    this.dark=0;this.actionText=null;this.titleText=null;this.done=false;this.idleSince=0;this.dealt={};
+    const m=def.mob(this);
+    this.boss=ent({x:o.boss.x,z:o.boss.z,px:o.boss.x,pz:o.boss.z,kind:m.kind,scale:m.scale||1,name:def.name,isBoss:1,glow:null,hover:m.hover??-1,noGrav:!!m.fly});
+    this.boss.y=this.boss.hover>0?this.boss.hover:0;
+    this.players=o.players.map((p,i)=>ent({x:p.x,z:p.z,px:p.x,pz:p.z,kind:'player',name:'P'+(i+1),isPlayer:1,fx:0,fz:-1,dmg:0}));
+    for(const p of this.players){const d=fdir(p,this.boss);p.fx=d.x;p.fz=d.z}
+    this.focus=this.players[0];
+    this.list=def.patterns(this);
+    def.init&&def.init(this);
+  }
+  // numbers
+  attack(){return this.atkBase}
+  lastPhase(){return this.phase>=this.phases}
+  get w(){return MOBS[this.boss.kind].w*this.boss.scale*this.boss.scaleMul}
+  // room
+  center(){return{x:CX,y:0,z:CZ}}
+  floor(p){return{x:p.x,y:0,z:p.z}}
+  inside(p,m){return p.x>=1+m&&p.x<=20-m&&p.z>=1+m&&p.z<=20-m}
+  clamp(p,m){return{x:clampN(p.x,1+m,20-m),y:0,z:clampN(p.z,1+m,20-m)}}
+  randomSpot(m){const s=19-m*2;return{x:1+m+rnd()*s,y:0,z:1+m+rnd()*s}}
+  spotAway(away,m){let best=this.randomSpot(m),bg=-1;for(let i=0;i<12;i++){const s=this.randomSpot(m);let g=1e9;for(const p of this.targets())g=Math.min(g,fdist(s,p));if(g>=away)return s;if(g>bg){best=s;bg=g}}return best}
+  reach(from,d,max){for(let k=.5;k<=max;k+=.5){if(!this.inside({x:from.x+d.x*k,z:from.z+d.z*k},.3))return k-.5}return max}
+  facing(){return{x:this.boss.fx,z:this.boss.fz}}
+  face(d){const n=norm(d);this.boss.fx=n.x;this.boss.fz=n.z}
+  // players
+  targets(){return this.players}
+  nearest(p){let b=null,bd=1e9;for(const q of this.players){const d=fdist(q,p);if(d<bd){bd=d;b=q}}return b}
+  near(d){const p=this.nearest(this.boss);return p&&fdist(p,this.boss)<=d}
+  hurt(p,k,pierce){const v=this.attack()*k;p.dmg+=v;this.floats.push({x:p.x,y:p.y+2.1,z:p.z,text:'-'+v.toFixed(1),life:24,max:24,col:pierce?'#7ff':'#ff6b6b'});
+    this.log(`${p.name} 피해 ${v.toFixed(1)} (×${k}${pierce?' · 방어 무시':''})`,'hit');p.hurtT=this.tk}
+  pierce(p,k){this.hurt(p,k,true)}
+  blast(c,r,k,onHit){this.dbg({t:'circle',x:c.x,z:c.z,r});for(const p of this.targets()){if(fdist(p,c)<=r&&Math.abs(p.y-(c.y||0))<3){this.hurt(p,k);onHit&&onHit(p)}}}
+  along(from,d,len,hw){const f=norm(d);this.dbg({t:'strip',x:from.x,z:from.z,dx:f.x,dz:f.z,w:hw*2,len});return this.targets().filter(p=>{const dx=p.x-from.x,dz=p.z-from.z,fw=dx*f.x+dz*f.z,side=Math.abs(dx*f.z-dz*f.x);return fw>=-hw&&fw<=len+hw&&side<=hw&&p.y<3})}
+  inFan(from,d,r,half){const f=norm(d),c=Math.cos(half);this.dbg({t:'fan',x:from.x,z:from.z,dx:f.x,dz:f.z,r,half});return this.targets().filter(p=>{const dist=fdist(p,from);if(dist>r||p.y>=3)return false;const q=fdir(from,p);return dist<.8||q.x*f.x+q.z*f.z>=c})}
+  knock(p,from,s,up){const d=fdir(from,p);p.vx=d.x*s;p.vz=d.z*s;p.vy=up}
+  effect(p,name,ticks,lvl=0){p.fx2[name]={until:this.tk+ticks,lvl}}
+  sound(id,pitch=1){this.subs.push({text:id,t:this.tk});this.log('♪ '+id+(pitch!==1?` (${pitch})`:''),'snd')}
+  actionBar(text,col='#ff5555'){this.actionText={text,col,t:this.tk};this.log('액션바: '+text)}
+  title(text,col){this.titleText={text,col,t:this.tk}}
+  glow(c){this.boss.glow=c}
+  log(text,cls=''){UI.log(this.age,text,cls)}
+  dbg(s){if(UI.debug){s.life=14;this.debugs.push(s)}}
+  // time
+  every(fn){this.tickers.push({fn,start:this.age})}
+  later(t,fn){this.every(el=>{if(el<t)return true;fn();return false})}
+  // props and plates
+  prop(p){p.alive=true;p.born=this.tk;this.props.push(p);return p}
+  discard(p){if(p){p.alive=false}}
+  plate(pos,mat,shape,glow){const p={x:pos.x,z:pos.z,ox:pos.x,oz:pos.z,pt0:0,pdur:0,mat,glow,shape,from:shape,t0:0,dur:0,alive:true,y:pos.y||0};this.plates.push(p);return p}
+  morph(p,shape,ticks){p.from=this.shapeNow(p,0);p.shape=shape;p.t0=this.tk;p.dur=Math.max(1,ticks)}
+  movePlate(p,pos,ticks){const k=this.posK(p,0);p.ox=p.ox+(p.x-p.ox)*k;p.oz=p.oz+(p.z-p.oz)*k;p.x=pos.x;p.z=pos.z;p.pt0=this.tk;p.pdur=ticks}
+  posK(p,a){return p.pdur?clampN((this.tk+a-p.pt0)/p.pdur,0,1):1}
+  shapeNow(p,a){const k=p.dur?clampN((this.tk+a-p.t0)/p.dur,0,1):1,f=p.from,s=p.shape;if(k>=1||f.t!==s.t)return s;
+    if(s.t==='flat')return{t:'flat',sx:f.sx+(s.sx-f.sx)*k,sz:f.sz+(s.sz-f.sz)*k,r:s.r};
+    const d=norm({x:f.dx+(s.dx-f.dx)*k,z:f.dz+(s.dz-f.dz)*k});return{t:'strip',w:f.w+(s.w-f.w)*k,len:f.len+(s.len-f.len)*k,dx:d.x,dz:d.z}}
+  // warnings (BossFight.circle, rect, safeZone, fan, Line)
+  circle(c,r,ticks,mat,glow,flash){const p0=this.floor(c),side=r*Math.SQRT2;
+    const a=this.plate(p0,mat,{t:'flat',sx:.3,sz:.3,r:0},glow),b=this.plate(p0,mat,{t:'flat',sx:.3,sz:.3,r:Math.PI/4},glow);
+    const grow=Math.max(1,ticks-AIM-STEP);
+    this.every(el=>{if(el>=ticks||!a.alive){this.discard(a);this.discard(b);return false}
+      if(el===STEP){this.morph(a,{t:'flat',sx:side,sz:side,r:0},grow);this.morph(b,{t:'flat',sx:side,sz:side,r:Math.PI/4},grow)}
+      if(el%4===0)this.ring(p0,r,glow);
+      if(flash&&el>=ticks-AIM){const m=(el/STEP)%2===0?'white':mat;a.mat=m;b.mat=m}return true})}
+  rect(c,hx,hz,ticks,mat,glow,flash){const p=this.plate(this.floor(c),mat,{t:'flat',sx:.3,sz:.3,r:0},glow),grow=Math.max(1,Math.min(10,ticks-AIM-STEP));
+    this.every(el=>{if(el>=ticks||!p.alive){this.discard(p);return false}if(el===STEP)this.morph(p,{t:'flat',sx:hx*2,sz:hz*2,r:0},grow);
+      if(flash&&el>=ticks-AIM)p.mat=(el/STEP)%2===0?'white':mat;return true})}
+  safeZone(c,hx,hz,ticks){this.rect(c,hx,hz,ticks,'lime',C.GREEN,false)}
+  fan(from,d,r,half,ticks,mat,glow){const f=norm(d),strips=Math.max(3,Math.ceil(half*2*r/1.1)+1),pl=[],dirs=[];
+    for(let i=0;i<strips;i++){const q=rot(f,-half+half*2*i/(strips-1));dirs.push(q);pl.push(this.plate(this.floor(from),mat,{t:'strip',w:.45,len:.2,dx:q.x,dz:q.z},glow))}
+    const grow=Math.max(1,Math.min(8,ticks-AIM-STEP));
+    this.every(el=>{if(el>=ticks){pl.forEach(p=>this.discard(p));return false}
+      pl.forEach((p,i)=>{if(el===STEP)this.morph(p,{t:'strip',w:.45,len:r,dx:dirs[i].x,dz:dirs[i].z},grow);if(el>=ticks-AIM)p.mat=(el/STEP)%2===0?'white':mat});return true})}
+  line(from,mat,glow,width){const f=this,p=f.plate(f.floor(from),mat,{t:'strip',w:width,len:.1,dx:0,dz:1},glow);
+    return{p,dir:{x:0,z:1},from:f.floor(from),len:1,locked:false,
+      aim(start,toward,max){if(this.locked||!p.alive)return;this.from=f.floor(start);this.dir=norm(toward);this.len=Math.max(1,f.reach(this.from,this.dir,max));
+        f.movePlate(p,this.from,STEP);f.morph(p,{t:'strip',w:width,len:this.len,dx:this.dir.x,dz:this.dir.z},STEP)},
+      lock(){if(!this.locked&&p.alive){this.locked=true;p.mat='white'}},
+      remove(){f.discard(p)}}}
+  // damage helpers
+  strike(c,r,ticks,k,onHit,onFire,mat='red',glow=C.RED){const p=this.floor(c);this.circle(p,r,ticks,mat,glow,true);
+    this.later(ticks,()=>{this.blast(p,r,k,onHit);onFire&&onFire()});
+    if(this.echo){this.later(ticks+STEP,()=>this.circle(p,r,ECHO_DELAY-STEP,mat,glow,true));
+      this.later(ticks+ECHO_DELAY,()=>{this.blast(p,r,k,onHit);this.particle('SWEEP_ATTACK',at(p,.5),4,r*.4,.1,r*.4,0)})}}
+  slash(from,d,r,half,ticks,k,onHit,onFire){const p=this.floor(from),f=norm(d);
+    const land=()=>{for(const q of this.inFan(p,f,r,half)){this.hurt(q,k);onHit&&onHit(q)}this.particle('SWEEP_ATTACK',off(p,f,r*.5,1),3,r*.25,.2,r*.25,0)};
+    this.fan(p,f,r,half,ticks,'red',C.RED);this.later(ticks,()=>{land();onFire&&onFire()});
+    if(this.echo){this.later(ticks+STEP,()=>this.fan(p,f,r,half,ECHO_DELAY-STEP,'red',C.RED));this.later(ticks+ECHO_DELAY,land)}}
+  combo(swings,first,gap,pause,r,half,k,lunge,onHit,onSwing){let t=0,warn=first;
+    for(let i=0;i<swings;i++){const length=warn,opening=i===0;
+      const swing=()=>{if(this.state!=='TELEGRAPH'&&this.state!=='ACTIVE')return;const q=this.nearest(this.boss),d=q?fdir(this.boss,q):this.facing();this.face(d);
+        if(!opening&&lunge>0){this.boss.vx=d.x*lunge;this.boss.vz=d.z*lunge}this.slash(this.boss,d,r,half,length,k,onHit,onSwing)};
+      if(opening)swing();else this.later(t,swing);t+=warn;warn=i===swings-2?gap+pause:gap}}
+  hazard(c,r,ticks,period,each,visual){const p=this.floor(c);this.every(el=>{if(el>=ticks)return false;if(el%4===0)visual(p);
+    if(el%period===0){this.dbg({t:'circle',x:p.x,z:p.z,r});for(const q of this.targets())if(fdist(q,p)<=r&&q.y<2.5)each(q)}return true})}
+  // movement
+  dash(d,speed,maxT,hitR,k,onHit,onWall,onDone){const f=norm(d),hit=new Set(),hw=this.w/2;this.face(f);const b=this.boss;
+    const t=el=>{if(this.motion!==t)return false;
+      if(this.reach(b,f,3)<hw+.8){this.motion=null;b.vx=b.vz=0;onWall&&onWall();return false}
+      if(el>=maxT){this.motion=null;b.vx=b.vz=0;onDone&&onDone();return false}
+      b.vx=f.x*speed;b.vz=f.z*speed;
+      for(const p of this.targets())if(!hit.has(p)&&fdist(p,b)<=hitR+hw&&Math.abs(p.y-b.y)<2.5){hit.add(p);this.hurt(p,k);onHit&&onHit(p)}
+      this.dbg({t:'circle',x:b.x,z:b.z,r:hitR+hw});return true};
+    this.motion=t;this.every(t)}
+  leap(to,ticks,onLand){const tg=this.clamp(to,.8),b=this.boss;
+    const t=el=>{if(this.motion!==t)return false;const left=ticks-el;
+      if(left<=0){this.motion=null;b.vy=-.3;if(fdist(b,tg)>1.5){b.x=tg.x;b.z=tg.z}onLand&&onLand();return false}
+      const push=STEP/(left*1.91);b.vx=(tg.x-b.x)*push;b.vz=(tg.z-b.z)*push;if(el<=STEP)b.vy=.04*ticks+.1;return true};
+    this.motion=t;this.every(t)}
+  moving(){return this.motion!=null}
+  teleportBody(to){const s=this.clamp(to,.8);this.boss.x=this.boss.px=s.x;this.boss.z=this.boss.pz=s.z}
+  stun(ticks){if(['PHASE','INTRO'].includes(this.state))return;this.cancelPattern();this.setState('STUNNED');this.stateEnd=this.age+ticks;this.glow(MELEE);
+    this.particle('CRIT',at(this.boss,this.bossH()+.3),20,.4,.2,.4,.1);this.log('보스 기절 '+sec(ticks))}
+  bossH(){return MOBS[this.boss.kind].h*this.boss.scale*this.boss.scaleMul}
+  eye(e){const m=MOBS[e.kind];return{x:e.x,y:e.y+m.h*(e.scale||1)*(e.scaleMul||1)*.85,z:e.z}}
+  // things
+  summon(kind,pos,label,o={}){const s=this.clamp(pos,.8),e=ent({x:s.x,z:s.z,px:s.x,pz:s.z,kind,name:label,scale:o.scale||1,isSummon:1,y:o.y||0,noGrav:!!MOBS[kind].fly,size:o.size});
+    if(e.noGrav)e.y=o.y??1;const p=this.nearest(e);if(p){const d=fdir(e,p);e.fx=d.x;e.fz=d.z}this.summons.push(e);this.particle('POOF',at(e,.6),8,.3,.3,.3,.02);this.log('소환: '+label);return e}
+  dismiss(e){if(e&&!e.gone){e.gone=true;this.particle('POOF',at(e,.6),12,.3,.4,.3,.02)}}
+  shootFrom(from,type,vel,o={}){const p={x:from.x,y:from.y,z:from.z,px:from.x,py:from.y,pz:from.z,vx:vel.x,vy:vel.y||0,vz:vel.z,type,dmg:o.dmg||0,grav:o.grav||0,drag:o.drag??.99,onHit:o.onHit,alive:true,age:0,col:o.col,crit:o.crit,life:o.life||200};this.projs.push(p);return p}
+  shoot(shooter,type,vel,o){return this.shootFrom(this.eye(shooter),type,vel,o)}
+  tempBlock(x,z,mat,ticks){const k=x+','+z,old=this.blocks.get(k);this.blocks.set(k,{x,z,mat,until:this.age+ticks})}
+  fangs(p){this.prop({type:'fangs',x:p.x,z:p.z,life:22})}
+  // BossFx
+  particle(type,p,count,ox,oy,oz,speed,data){const d=PT[type]||PT.DUST;
+    if(this.parts.length>4000)return;
+    const mk=(x,y,z,vx,vy,vz)=>{const life=d.life[0]+rnd()*(d.life[1]-d.life[0]);this.parts.push({x,y,z,vx,vy,vz,life,max:life,type,col:data?.col||d.col||'#fff',size:(data?.size||1)*d.size,g:d.g||0,kind:d.kind})};
+    if(count===0){mk(p.x,p.y,p.z,ox*speed,oy*speed,oz*speed);return}
+    for(let i=0;i<count;i++)mk(p.x+gauss()*ox,p.y+gauss()*oy,p.z+gauss()*oz,gauss()*speed,(d.vy||0)+gauss()*speed+(d.up?rnd()*d.up:0),gauss()*speed)}
+  dust(p,col,count,spread){this.particle('DUST',p,count,spread,spread,spread,0,{col,size:1.2})}
+  ring(c,r,col){const n=Math.max(8,Math.floor(r*8));for(let i=0;i<n;i++){const a=Math.PI*2*i/n;this.particle('DUST',{x:c.x+Math.cos(a)*r,y:.15,z:c.z+Math.sin(a)*r},1,0,0,0,0,{col,size:1.1})}}
+  dline(a,b,col,step){const dx=b.x-a.x,dy=(b.y||0)-(a.y||0),dz=b.z-a.z,l=Math.sqrt(dx*dx+dy*dy+dz*dz);if(l<.01)return;
+    for(let d=0;d<=l;d+=step)this.particle('DUST',{x:a.x+dx/l*d,y:(a.y||0)+dy/l*d,z:a.z+dz/l*d},1,0,0,0,0,{col,size:1})}
+  disc(c,r,type,count){this.particle(type,{x:c.x,y:.3,z:c.z},count,r*.5,.2,r*.5,.01)}
+  // state machine
+  setState(s){this.state=s;const last=this.segs[this.segs.length-1];if(last&&!last.end)last.end=this.age;this.segs.push({s,start:this.age,end:0});if(s==='IDLE')this.idleSince=this.age}
+  play(p){this.cur=p;this.repeatsLeft=Math.max(1,p.reps())-1;this.announce(p,p.tele>=0?p.tele:this.telegraph)}
+  announce(p,ticks){this.setState('TELEGRAPH');this.stateStart=this.age;this.telLen=ticks;this.focus=this.players[0];this.glow(p.glw);
+    if(p.snd)this.sound(p.snd,p.pitch);if(p.isBig)this.actionBar(p.name);this.log(`예고 시작: ${p.name} (${ticks}틱)`);p.hStart()}
+  telStep(){const p=this.cur,el=this.age-this.stateStart;if(el<this.telLen){p.hTel(el);return}
+    p.hFire();if(this.state!=='TELEGRAPH'||this.cur!==p)return;this.setState('ACTIVE');this.stateStart=this.age;this.actStep()}
+  actStep(){const p=this.cur,el=this.age-this.stateStart;const more=el<p.act&&p.hAct(el);if(this.state!=='ACTIVE'||this.cur!==p||more)return;
+    p.hEnd();if(this.state!=='ACTIVE'||this.cur!==p)return;
+    if(this.repeatsLeft>0){this.repeatsLeft--;this.announce(p,p.rtele>=0?p.rtele:this.telLen);return}
+    this.motion=null;this.cur=null;this.setState('RECOVER');this.stateEnd=this.age+p.rec;this.glow(null)}
+  cancelPattern(){this.motion=null;if(this.cur){const p=this.cur;this.cur=null;p.hCancel()}this.glow(null)}
+  beginPhase(n){this.cancelPattern();this.phase=n;this.setState('PHASE');this.stateEnd=this.age+40;const b=this.boss,aw=this.awakened&&this.lastPhase();
+    this.title(aw?'각성 페이즈':n+' 페이즈',aw?'#aa0000':'#ffaa00');
+    for(const p of this.targets())if(fdist(p,b)<=7)this.knock(p,b,.7,.3);
+    this.sound('entity.elder_guardian.curse',1.3);this.particle('EXPLOSION',at(b,1),3,.5,.5,.5,0);this.ring(b,3,C.WHITE);
+    if(aw){b.scaleMul=1.2;this.darken=true}else if(this.lastPhase()&&this.def.zone===3)this.darken=true;
+    this.def.onPhase&&this.def.onPhase(this,n)}
+  step(){this.age+=STEP;const now=this.tickers.slice();for(const t of now){if(!this.tickers.includes(t))continue;if(!t.fn(this.age-t.start))this.tickers.splice(this.tickers.indexOf(t),1)}
+    switch(this.state){case 'TELEGRAPH':this.telStep();break;case 'ACTIVE':this.actStep();break;
+      case 'RECOVER':if(this.age>=this.stateEnd)this.setState('IDLE');break;
+      case 'STUNNED':case 'PHASE':if(this.age>=this.stateEnd){this.setState('IDLE');this.glow(null)}break}
+    this.def.onStep&&this.def.onStep(this);
+    if(this.age%10===0)for(const [k,b] of this.blocks)if(this.age>=b.until)this.blocks.delete(k);
+    const b=this.boss;if(b.hover>=0&&!this.motion){b.vy=clampN((b.hover-b.y)*.25,-.3,.25)}}
+  // per tick physics
+  tick(){this.tk++;const all=[this.boss,...this.players,...this.summons];if(this.rider&&!this.rider.mounted)all.push(this.rider);
+    for(const e of all)phys(e,e===this.boss?this.w:MOBS[e.kind].w*(e.scale||1));
+    if(this.rider&&this.rider.mounted){const r=this.rider,b=this.boss;r.px=r.x;r.pz=r.z;r.py=r.y;r.x=b.x;r.z=b.z;r.y=b.y+1.6;r.fx=b.fx;r.fz=b.fz}
+    for(const p of this.projs){if(!p.alive)continue;p.px=p.x;p.py=p.y;p.pz=p.z;
+      const n=Math.max(1,Math.ceil(Math.hypot(p.vx,p.vy,p.vz)/.4));let hit=null;
+      for(let i=1;i<=n&&!hit;i++){const x=p.px+p.vx*i/n,y=p.py+p.vy*i/n,z=p.pz+p.vz*i/n;for(const q of this.players)if(Math.abs(q.x-x)<.5&&Math.abs(q.z-z)<.5&&y>=q.y-.1&&y<=q.y+1.9){hit=q;p.x=x;p.y=y;p.z=z;break}}
+      if(!hit){p.x+=p.vx;p.y+=p.vy;p.z+=p.vz}p.vy-=p.grav;p.vx*=p.drag;p.vy*=p.drag;p.vz*=p.drag;p.age++;
+      if(p.type==='arrow'&&p.crit)this.particle('CRIT',p,1,0,0,0,0);if(p.type==='wind')this.particle('CLOUD',p,1,.05,.05,.05,0,{size:.6});
+      if(p.type==='fireball')this.particle('FLAME',p,1,.05,.05,.05,0);if(p.type==='skull')this.particle('SMOKE',p,1,.05,.05,.05,0);
+      if(p.type==='potion')this.particle('DUST',p,1,.05,.05,.05,0,{col:p.col});
+      if(hit){if(p.dmg>0)this.hurt(hit,p.dmg);p.alive=false;p.onHit&&p.onHit({entity:hit,at:p})}
+      else if(p.y<=0||!this.inside(p,0)){p.alive=false;p.onHit&&p.onHit({block:true,at:{x:clampN(p.x,1,20),y:0,z:clampN(p.z,1,20)}})}
+      else if(p.age>p.life)p.alive=false}
+    this.projs=this.projs.filter(p=>p.alive);
+    for(const q of this.parts){q.x+=q.vx;q.y+=q.vy;q.z+=q.vz;q.vy-=q.g;q.vx*=.96;q.vy*=.96;q.vz*=.96;q.life--;if(q.y<0&&q.g){q.y=0;q.vy=0}}
+    this.parts=this.parts.filter(q=>q.life>0);
+    this.props=this.props.filter(p=>p.alive&&!(p.life&&this.tk-p.born>p.life));this.plates=this.plates.filter(p=>p.alive);
+    this.summons=this.summons.filter(s=>!s.gone);
+    for(const f of this.floats){f.life--;f.y+=.03}this.floats=this.floats.filter(f=>f.life>0);
+    for(const d of this.debugs)d.life--;this.debugs=this.debugs.filter(d=>d.life>0);
+    if(this.spell&&this.tk%2===0)for(const s of[-1,1]){const side=rot(this.facing(),Math.PI/2);this.particle('SPELL',off(this.boss,side,.45*s,1.9),1,.05,.05,.05,0,{col:this.spell})}
+    if(this.dark>0)this.dark--;
+    if(this.tk%STEP===0)this.step()}
+  finished(){return this.state==='IDLE'&&(this.tickers.length===0&&this.projs.length===0||this.age-this.idleSince>400)}
+}
+
+function phys(e,w){e.px=e.x;e.py=e.y;e.pz=e.z;
+  e.x+=e.vx;e.z+=e.vz;e.y+=e.vy;const hw=w/2;
+  if(e.noGrav||e.hover>=0){e.vx*=.91;e.vz*=.91;e.vy*=.6;if(e.y<0)e.y=0}
+  else{if(e.y<=0){e.y=0;if(e.vy<0)e.vy=0;e.vx*=.546;e.vz*=.546}else{e.vx*=.91;e.vz*=.91}if(e.y>0||e.vy>0)e.vy=(e.vy-.08)*.98}
+  if(e.x<1+hw){e.x=1+hw;e.vx=0}if(e.x>20-hw){e.x=20-hw;e.vx=0}if(e.z<1+hw){e.z=1+hw;e.vz=0}if(e.z>20-hw){e.z=20-hw;e.vz=0}}
+
+// ---- the bosses (ports of BossXxx.patterns and onPhase) -------------------------------
+const poison=(f,p)=>f.effect(p,'독',40);
+const BOSSES=[
+{id:'bog_archer',name:'늪의 사수',zone:0,hp:170,
+ about:'보그드. 거리를 벌리고 초록 선을 따라 화살을 부채꼴로 쏘며, 플레이어 발밑에 버섯을 키워 독 포자 장판을 만든다. 가까이 오면 뒤로 뛴다. 2페이즈부터 화살 7발·버섯 3개·잦은 뒤로 뛰기, 늪 궁수 2마리. 각성: 화살이 떨어진 자리마다 작은 포자 장판.',
+ mob:()=>({kind:'bogged',scale:1.3}),
+ patterns(f){let lines=[];
+  const clear=()=>{lines.forEach(l=>l.remove());lines=[]};
+  const aimFan=lock=>{if(!lines.length)return;if(lock){lines.forEach(l=>l.lock());return}const from=f.boss,mid=fdir(from,f.focus);f.face(mid);
+    lines.forEach((l,i)=>l.aim(from,rot(mid,(i-(lines.length-1)/2)*11*DEG),18))};
+  const fire=()=>{const from=at(f.boss,1.1);for(const l of lines){f.shootFrom(off(from,l.dir,.8,0),'arrow',{x:l.dir.x*1.5,y:0,z:l.dir.z*1.5},{dmg:.8,drag:1,life:50,onHit:e=>{
+      if(e.entity)poison(f,e.entity);if(f.awakened)f.hazard(e.at,1.3,60,20,p=>poison(f,p),s=>f.disc(s,1.3,'SPORE_BLOSSOM_AIR',4))}})}
+    f.sound('entity.arrow.shoot',.8);clear()};
+  const raise=()=>{const n=f.phase>=2?3:2,ts=f.targets(),ticks=f.telLen;
+    for(let i=0;i<n;i++){let s;if(i<ts.length)s=f.floor(ts[i]);else{const q=ts[Math.floor(rnd()*ts.length)];s=f.clamp({x:q.x+rnd()*6-3,z:q.z+rnd()*6-3},1)}
+      const m=f.prop({type:'mushroom',x:s.x,z:s.z});f.later(ticks+80,()=>f.discard(m));
+      f.strike(s,2,ticks,.5,p=>poison(f,p),()=>{f.sound('block.moss.break',.5);f.hazard(s,2,80,20,p=>{poison(f,p);f.hurt(p,.5)},q=>f.disc(q,2,'SPORE_BLOSSOM_AIR',10))})}};
+  const leap=()=>{const c=f.nearest(f.boss),from=f.boss,away=c?fdir(c,from):rot(f.facing(),Math.PI);let to=f.clamp(off(from,away,8),1.5);
+    if(fdist(to,from)<3)to=f.spotAway(7,2);f.sound('entity.bogged.ambient',1.4);f.leap(to,12)};
+  return[
+   new Pat('fan','부채꼴 사격').weight(4).cooldown(70).glow(RANGED).sound('item.crossbow.loading_middle',.6).onStart(()=>{clear();const n=f.phase>=2?7:5;for(let i=0;i<n;i++)lines.push(f.line(f.boss,'lime',C.GREEN,.5));aimFan(false)})
+    .onTelegraph(el=>aimFan(el>=f.telLen-AIM)).onFire(fire).onCancel(clear).dmg('화살 1발 ×0.8 · 독 2초').desc('초록 선 5줄(2페이즈 7줄)이 11° 간격 부채꼴로 타깃을 따라가다 0.4초 전에 하얗게 고정되고, 그 선을 따라 중력 없는 화살이 날아가요.'),
+   new Pat('spores','포자 장판').weight(3).cooldown(130).glow(RANGED).sound('block.moss.break',.6).onStart(raise).dmg('터질 때 ×0.5 · 장판 1초마다 ×0.5 · 독').desc('플레이어 발밑(부족하면 근처)에 버섯 2개(2페이즈 3개)가 솟고 반지름 2 빨간 원이 자라요. 터지면 4초 동안 포자 장판이 남아요.'),
+   new Pat('leap','뒤로 뛰기').urgent().cooldown(100).telegraph(4).active(16).recover(6).when('3.5블록 안에 플레이어').onFire(leap).onActive(()=>f.moving()).desc('가장 가까운 플레이어 반대쪽으로 8블록 뛰어요. 벽에 몰리면 방 건너편으로. 2페이즈부터 쿨다운 2.5초.')]},
+ onPhase(f,n){if(n===2)for(let i=0;i<2;i++)f.summon('bogged',f.spotAway(5,2),'늪 궁수')}},
+
+{id:'sand_king',name:'모래 무덤 왕',zone:0,hp:200,
+ about:'허스크. 걸어와 허기를 거는 평타, 바닥 선을 따라 돌진하고 주변을 내려찍는다. 돌진이 벽에서 끝나면 2초 기절하고 받는 피해 1.5배. 2페이즈: 연속 돌진 2회, 허스크 3마리. 각성: 돌진 경로에 3초간 모래 폭풍.',
+ mob:()=>({kind:'husk',scale:1.4}),
+ patterns(f){let line=null,from=null;
+  const clear=()=>{if(line){line.remove();line=null}};
+  const aim=()=>{const d=fdir(f.boss,f.focus);f.face(d);line.aim(f.boss,d,20)};
+  const storm=to=>{if(!f.awakened||!from)return;const d=fdir(from,to),len=fdist(from,to);
+    for(let k=0;k<=len;k+=2.25)f.hazard(off(from,d,k),1.5,60,20,p=>{f.effect(p,'구속',30,1);f.hurt(p,.5)},s=>f.dust(at(s,.6),C.SAND,8,.75));from=null};
+  const charge=()=>{const d=line.dir;clear();from=at(f.boss);f.sound('entity.ravager.roar',1.3);
+    f.dash(d,.95,30,.8,1.5,p=>f.knock(p,f.boss,.8,.4),()=>{f.sound('block.anvil.land',.6);f.particle('BLOCK',at(f.boss,1),40,.5,.6,.5,0,{col:BLOCKCOL.sandstone});storm(f.boss);f.stun(40)},()=>storm(f.boss))};
+  return[
+   new Pat('charge','모래 돌진').weight(4).cooldown(110).big().glow(BIG).sound('entity.husk.converted_to_zombie',.6).active(34).recover(16)
+    .repeats(()=>f.phase>=2?2:1).repeatTelegraph(Math.max(16,Math.floor(f.telegraph*2/3)))
+    .onStart(()=>{clear();line=f.line(f.boss,'red',C.RED,1.8);aim()}).onTelegraph(el=>{if(el>=f.telLen-AIM)line.lock();else aim();f.particle('BLOCK',at(f.boss,.3),6,.5,.2,.5,0,{col:BLOCKCOL.sand})})
+    .onFire(charge).onActive(()=>f.moving()).onCancel(clear).dmg('부딪히면 ×1.5 · 넉백').desc('폭 1.8 빨간 선이 타깃을 따라가다 고정되고, 벽이나 1.5초까지 돌진해요. 벽에 박으면 2초 기절(받는 피해 1.5배). 2페이즈는 두 번째 돌진을 1초 예고로 다시 조준해요.'),
+   new Pat('slam','내려찍기').weight(3).cooldown(90).glow(MELEE).sound('entity.zombie.attack_iron_door',.6).when('5블록 안에 플레이어')
+    .onStart(()=>{const p=at(f.boss);f.strike(p,3,f.telLen,1,q=>f.knock(q,p,.9,.45),()=>{f.sound('entity.generic.explode',.7);f.particle('BLOCK',at(p,.2),60,1.5,.2,1.5,0,{col:BLOCKCOL.sand})})})
+    .dmg('×1.0 · 넉백').desc('제자리 반지름 3 원.')]},
+ onPhase(f,n){if(n===2)for(let i=0;i<3;i++){const s=f.spotAway(3,2);f.every(el=>{f.particle('BLOCK',at(s,.2),8,.3,.1,.3,0,{col:BLOCKCOL.sand});if(el<20)return true;f.summon('husk',s,'모래 망령');return false})}}},
+
+{id:'slime_lord',name:'끈적 군주',zone:0,hp:210,
+ about:'크기 6 슬라임. 슬라임처럼 뛰어다니며(닿으면 피해) 표시된 원 위로 점프해 충격파를 낸다. 체력 25%가 깎일 때마다 작은 슬라임 2마리. 2페이즈: 크기 4로 작아지고 빨라지며 2연속 점프. 각성: 마그마 큐브, 착지점이 3초간 불탄다.',
+ mob:f=>({kind:f.awakened?'magma':'slime',scale:f.phase>=2?4:6}),
+ patterns(f){let landing;
+  const mark=()=>{landing=f.clamp(f.focus,1.5);const p=landing;
+    f.strike(p,3,f.telLen,1.25,q=>f.knock(q,p,.7,.55),()=>{f.sound(f.awakened?'entity.magma_cube.squish':'entity.slime.attack',.5);
+      f.particle(f.awakened?'LAVA':'ITEM_SLIME',at(p,.3),50,1.5,.2,1.5,0);
+      if(f.awakened)f.hazard(p,3,60,20,q=>{f.effect(q,'불',40);f.hurt(q,.5)},s=>f.disc(s,3,'FLAME',12))})};
+  return[new Pat('slam','내려찍기 점프').weight(1).cooldown(60).big().glow(BIG).sound('entity.slime.squish',.5).repeats(()=>f.phase>=2?2:1)
+    .onStart(mark).onTelegraph(el=>{if(el===Math.max(STEP,f.telLen-14)){f.sound('entity.slime.jump',.6);f.leap(landing,Math.min(14,f.telLen-STEP))}})
+    .dmg('×1.25 · 넉백 (각성: 불 장판 1초마다 ×0.5)').desc('타깃 위치에 반지름 3 원을 그리고, 착지 0.7초 전에 뛰어올라 정확히 예고가 끝날 때 떨어져요. 2페이즈는 같은 예고 시간으로 한 번 더.')]},
+ specials:[{id:'split',name:'분열',desc:'체력이 25%씩 깎일 때마다 작은 슬라임 2마리가 튀어나와요(각성은 용암 조각).',run(f){const b=at(f.boss,.5);f.sound('entity.slime.squish_small',.8);
+   for(let i=0;i<2;i++){const s=f.summon(f.awakened?'magma':'slime',b,f.awakened?'용암 조각':'끈적 조각',{scale:2});const a=rnd()*Math.PI*2;s.vx=Math.cos(a)*.4;s.vz=Math.sin(a)*.4;s.vy=.45}}}],
+ onPhase(f,n){if(n===2){f.boss.scale=4;f.sound('entity.slime.squish',1.4)}}},
+
+{id:'gale_caster',name:'회오리 술사',zone:1,hp:280,
+ about:'브리즈. 뛰어다니며 쏘지만 바닥 위 4블록 넘게 오르지 않는다. 바람 탄 3연사, 플레이어를 띄워 올리는 회오리 기둥. 2페이즈: 기둥 3개, 작은 브리즈 2마리. 3페이즈: 방 가운데로 빨아들인 뒤 가운데를 터뜨린다. 각성: 폭발이 8방향 바람 탄을 쏜다.',
+ mob:()=>({kind:'breeze',scale:1.5}),
+ patterns(f){let pillars=0;const lifted=new Map();
+  const wind=()=>{const t=f.focus,e=f.eye(f.boss),v={x:t.x-e.x,y:t.y+1-e.y,z:t.z-e.z},l=Math.sqrt(v.x*v.x+v.y*v.y+v.z*v.z);if(l<.1)return;
+    f.shoot(f.boss,'wind',{x:v.x/l*1.1,y:v.y/l*1.1,z:v.z/l*1.1},{dmg:.8,drag:1,onHit:windHit});f.sound('entity.breeze.shoot')};
+  const windHit=e=>{f.particle('GUST',at(e.at),1,0,0,0,0);if(e.entity){e.entity.vy=.5}};
+  const pillar=start=>{pillars++;const p={x:start.x,y:0,z:start.z};f.every(el=>{if(el>=200){pillars--;return false}
+    const t=f.nearest(p);if(t&&fdist(p,t)>.2){const d=fdir(p,t);p.x+=d.x*.2;p.z+=d.z*.2}
+    for(let y=.2;y<4;y+=.5){const a=el*.4+y*1.3;f.particle('CLOUD',{x:p.x+Math.cos(a)*.6,y:y,z:p.z+Math.sin(a)*.6},1,0,0,0,0)}
+    if(el%10===0)f.ring(p,1.2,C.WHITE);
+    for(const q of f.targets())if(fdist(q,p)<=1.2&&q.y<3&&f.age>=(lifted.get(q)||0)){lifted.set(q,f.age+30);f.hurt(q,.5);q.vy=.95;f.sound('entity.breeze.wind_burst',1.2)}return true})};
+  const pull=(m,nudge)=>{for(const q of f.targets())if(nudge&&fdist(q,m)>1){const d=fdir(q,m);q.vx+=d.x*.12;q.vz+=d.z*.12}
+    for(let i=0;i<10;i++){const a=rnd()*Math.PI*2,dd=3+rnd()*6,s={x:m.x+Math.cos(a)*dd,y:.3+rnd()*1.5,z:m.z+Math.sin(a)*dd},t=fdir(s,m);f.particle('CLOUD',s,0,t.x,0,t.z,.45)}};
+  const explode=m=>{f.sound('entity.generic.explode',1.2);f.particle('GUST_EMITTER_LARGE',at(m,1),1,0,0,0,0);f.particle('EXPLOSION',at(m,1),8,2,.5,2,0);
+    if(f.awakened)for(let i=0;i<8;i++){const a=Math.PI*2*i/8,d={x:Math.cos(a),z:Math.sin(a)};f.shootFrom(off(m,d,1.5,1.2),'wind',{x:d.x*.77,y:0,z:d.z*.77},{dmg:.8,drag:1,onHit:windHit})}};
+  return[
+   new Pat('burst','바람 탄 3연사').weight(4).cooldown(80).glow(RANGED).sound('entity.breeze.charge',.8).active(14)
+    .onTelegraph(()=>f.particle('CLOUD',f.eye(f.boss),4,.5,.5,.5,.01)).onActive(el=>{if(el%6===0)wind();return true}).dmg('1발 ×0.8').desc('예고 동안 눈에서 구름이 피어오르고, 0.3초 간격으로 타깃에게 바람 탄 3발.'),
+   new Pat('pillars','회오리 기둥').weight(3).cooldown(200).glow(RANGED).sound('entity.breeze.whirl',.7).when('기둥이 없을 때')
+    .onFire(()=>{const n=f.phase>=2?3:2;for(let i=0;i<n;i++)pillar(f.spotAway(5,2))}).dmg('닿으면 ×0.5 · 위로 띄움(1.5초마다)').desc('플레이어와 먼 곳에 회오리 2개(2페이즈 3개)가 생겨 10초 동안 가장 가까운 플레이어를 천천히 쫓아요.'),
+   new Pat('vortex','빨아들이기').fromPhase(3).weight(4).cooldown(220).telegraph(24).big().glow(BIG).sound('entity.breeze.inhale',.6)
+    .onStart(()=>{const m=f.center();f.strike(m,4.5,f.telLen,1.5,q=>f.knock(q,m,1,.5),()=>explode(m))}).onTelegraph(el=>pull(f.center(),el%8===0))
+    .dmg('×1.5 · 넉백 (각성: 8방향 바람 탄 ×0.8)').desc('방 가운데에 반지름 4.5 원이 자라는 동안 0.4초마다 모두를 가운데로 끌어당겨요. 바깥으로 뛰어야 해요.')]},
+ onPhase(f,n){if(n===2)for(let i=0;i<2;i++)f.summon('breeze',f.spotAway(5,2),'작은 회오리',{scale:.6})}},
+
+{id:'swamp_witch',name:'늪지 마녀',zone:1,hp:260,
+ about:'마녀. 던질 물약 3개를 머리 위에 먼저 보여 준다(초록=독 웅덩이, 회색=구속, 빨강=즉시 피해). 플레이어 발밑에 보라 가마솥 원. 2페이즈: 가까이 오면 순간이동, 분신 2개(한 대 치면 사라짐, 같이 물약을 던짐). 3페이즈: 3초 치유 의식, 최대 체력 5%를 넣으면 2초 기절, 아니면 10% 회복. 각성: 분신 3개, 분신도 의식을 흉내 낸다.',
+ mob:()=>({kind:'witch',scale:1}),
+ init(f){f.decoys=[];if(f.phase>=2)for(let i=0;i<(f.awakened?3:2);i++)f.decoys.push(f.summon('witch',f.spotAway(5,2),'분신'))},
+ patterns(f){let shown=[],queued=[];const COLS=['#4e9331','#8b8b8b','#c82020'];
+  const clearP=()=>{shown.forEach(s=>f.discard(s));shown=[];queued=[]};
+  const floatP=()=>{const side=rot(f.facing(),Math.PI/2);shown.forEach((s,i)=>{const p=off(f.boss,side,(i-(shown.length-1)/2)*.6);s.x=p.x;s.z=p.z;s.y=f.bossH()+.7})};
+  const lob=(thrower,to,kind)=>{const e=f.eye(thrower),dist=Math.min(16,fdist(e,to)),d=fdir(e,to),v={x:d.x*dist/18*1.08,z:d.z*dist/18*1.08,y:(0-e.y+.025*18*18)/18};
+    f.shootFrom(e,'potion',v,{grav:.05,col:COLS[kind],onHit:ev=>land(ev.at,kind)});f.sound('entity.witch.throw')};
+  const land=(p,k)=>{p=f.floor(p);if(k===0)f.hazard(p,2.5,60,20,q=>{f.effect(q,'독',40);f.hurt(q,.5)},s=>f.dust(at(s,.2),C.GREEN,10,1.25));
+    else if(k===1){f.dust(at(p,.5),C.GRAY,30,1.5);f.blast(p,3,.5,q=>f.effect(q,'구속',80,1))}else{f.dust(at(p,.5),C.RED,30,1.5);f.blast(p,3,1)}};
+  const throwNext=()=>{if(!queued.length)return;const k=queued.shift();f.discard(shown.shift());lob(f.boss,f.focus,k)};
+  let ritual=false;
+  return[
+   new Pat('potions','물약 3연투').weight(4).cooldown(80).glow(RANGED).sound('block.brewing_stand.brew',1.2).active(18)
+    .onStart(()=>{clearP();for(let i=0;i<3;i++){const k=Math.floor(rnd()*3);queued.push(k);shown.push(f.prop({type:'potion',col:COLS[k],x:f.boss.x,z:f.boss.z,y:2.6}))}floatP()})
+    .onTelegraph(floatP).onFire(()=>{for(const d of f.decoys)if(!d.gone)lob(d,f.players[Math.floor(rnd()*f.players.length)],Math.floor(rnd()*3))})
+    .onActive(el=>{floatP();if(el%8===0)throwNext();return true}).onEnd(clearP).onCancel(clearP)
+    .dmg('초록: 3초 독 웅덩이(1초마다 ×0.5) · 회색: ×0.5 구속 II 4초 · 빨강: ×1.0').desc('머리 위에 던질 순서대로 물약 3개를 보여 주고, 0.4초 간격으로 0.9초짜리 포물선을 그려 던져요. 분신이 있으면 발동 순간 분신도 하나씩 던져요.'),
+   new Pat('cauldron','가마솥 장판').weight(3).cooldown(100).glow(RANGED).sound('block.bubble_column.upwards_ambient',.7)
+    .onStart(()=>{f.targets().slice(0,2).forEach(t=>{const p=f.floor(t);f.strike(p,3,f.telLen,1.2,null,()=>{f.sound('entity.generic.explode',1.5);f.particle('WITCH',at(p,.5),60,1.5,.5,1.5,.05)},'purple',C.PURPLE)})})
+    .dmg('×1.2').desc('최대 2명의 발밑에 보라색 반지름 3 원.'),
+   new Pat('blink','순간이동').fromPhase(2).urgent().cooldown(120).telegraph(6).recover(10).when('4블록 안에 플레이어')
+    .onFire(()=>{f.particle('PORTAL',at(f.boss,1),40,.3,.8,.3,.3);f.teleportBody(f.spotAway(7,2));f.particle('PORTAL',at(f.boss,1),40,.3,.8,.3,.3);f.sound('entity.enderman.teleport',1.2)}).desc('플레이어에게서 7블록 이상 떨어진 곳으로 순간이동.'),
+   new Pat('ritual','치유 의식').fromPhase(3).weight(3).cooldown(360).telegraph(10).big().glow(RANGED).sound('entity.witch.drink',.6).active(60).when('체력 95% 미만')
+    .onFire(()=>{ritual=true;f.drinking=true;if(f.awakened)f.decoys.forEach(d=>d.drink=true)}).onActive(el=>{if(el%10===0){f.particle('WITCH',at(f.boss,1.2),12,.4,.6,.4,.02);f.sound('entity.witch.drink')}return ritual})
+    .onEnd(()=>{if(ritual){f.particle('HEART',at(f.boss,2),8,.4,.3,.4,0);f.log('보스 체력 10% 회복')}ritual=false;f.drinking=false;f.decoys.forEach(d=>d.drink=false)})
+    .onCancel(()=>{ritual=false;f.drinking=false}).desc('3초 동안 마셔요. 그동안 최대 체력의 5%를 넣으면 유리 깨지는 소리와 함께 2초 기절, 아니면 끝날 때 10% 회복해요.')]},
+ onPhase(f,n){if(n>=2){const want=f.awakened?3:2;while(f.decoys.length<want){const d=f.summon('witch',f.spotAway(5,2),'분신');f.decoys.push(d);f.particle('PORTAL',at(d,1),30,.3,.8,.3,.3)}
+   f.particle('PORTAL',at(f.boss,1),40,.3,.8,.3,.3);f.teleportBody(f.spotAway(6,2));f.sound('entity.enderman.teleport',1.2)}}},
+
+{id:'frost_hunter',name:'서리 사냥꾼',zone:1,hp:300,
+ about:'스트레이. 파란 선을 따라 저격(0.4초 전에 선이 고정, 맞으면 크게 아프고 느려짐), 바닥을 20초간 미끄러운 파란 얼음으로, 가까이 오면 빠른 화살 2발. 2페이즈: 3초 서 있으면 얼기 시작하는 눈보라, 스트레이 2마리. 3페이즈: 저격 3연속, 얼음 더 많고 넓게. 각성: 저격이 떨어진 자리에 얼음 가시.',
+ mob:()=>({kind:'stray',scale:1.3}),
+ patterns(f){let line=null,patches=[],bliz=false;
+  const clear=()=>{if(line){line.remove();line=null}};
+  const aim=()=>{const d=fdir(f.boss,f.focus);f.face(d);line.aim(f.boss,d,24)};
+  const ir=()=>f.phase>=3?3:2;
+  return[
+   new Pat('snipe','얼음 저격').weight(4).cooldown(80).glow(RANGED).sound('block.amethyst_block.chime',.6).repeats(()=>f.phase>=3?3:1).repeatTelegraph(Math.max(16,Math.floor(f.telegraph*2/3))).recover(14)
+    .onStart(()=>{clear();line=f.line(f.boss,'lblue',C.BLUE,.4);aim()})
+    .onTelegraph(el=>{if(el>=f.telLen-AIM)line.lock();else aim();const a=at(line.from,1.2);f.dline(a,off(a,line.dir,line.len,0),C.BLUE,.7)})
+    .onFire(()=>{const d=line.dir,from=off(at(line.from,1.2),d,.8);clear();f.shootFrom(from,'arrow',{x:d.x*3,y:0,z:d.z*3},{dmg:1.5,crit:true,drag:1,life:40,onHit:e=>{
+      if(e.entity)f.effect(e.entity,'구속',60,1);if(f.awakened){const p=f.floor(e.at);f.sound('block.glass.break',1.4);f.hazard(p,2,60,20,q=>f.hurt(q,.5),s=>{f.ring(s,2,C.BLUE);f.particle('BLOCK',at(s,.4),10,1,.3,1,0,{col:BLOCKCOL.packed_ice})})}}});f.sound('entity.skeleton.shoot',.5)})
+    .onCancel(clear).dmg('×1.5 · 구속 II 3초 (각성: 가시 1초마다 ×0.5)').desc('폭 0.4 하늘색 선과 1.2 높이의 파란 먼지 선이 타깃을 따라가다 고정되고, 속도 3의 화살이 날아가요. 3페이즈는 0.8초 예고로 3연속.'),
+   new Pat('ice','얼음 바닥').weight(2).cooldown(260).glow(RANGED).sound('block.glass.place',.5)
+    .onStart(()=>{patches=[];const n=f.phase>=3?5:3,ts=f.targets();for(let i=0;i<n;i++){const p=i<ts.length?f.floor(ts[i]):f.randomSpot(2);patches.push(p);f.circle(p,ir(),f.telLen,'lblue',C.BLUE,false)}})
+    .onFire(()=>{const r=ir();for(const p of patches){for(let x=Math.floor(p.x-r);x<=p.x+r;x++)for(let z=Math.floor(p.z-r);z<=p.z+r;z++){const m={x:x+.5,z:z+.5};if(f.inside(m,0)&&fdist(m,p)<=r)f.tempBlock(x,z,'blue_ice',400)}
+      f.particle('SNOWFLAKE',at(p,.3),30,r*.5,.1,r*.5,.02)}patches=[]}).dmg('피해 없음 · 20초 동안 미끄러운 얼음').desc('플레이어 발밑(부족하면 무작위)에 하늘색 원 3개(3페이즈 5개, 반지름 3)를 깜빡임 없이 그리고, 그 자리 바닥을 파란 얼음으로 바꿔요.'),
+   new Pat('quick','속사').urgent().cooldown(60).telegraph(8).active(8).recover(10).glow(MELEE).when('4블록 안에 플레이어')
+    .onActive(el=>{if(el%6===0){const t=f.nearest(f.boss),from=at(f.boss,1.2),d=fdir(from,t);f.face(d);f.shootFrom(off(from,d,.8),'arrow',{x:d.x*2,y:0,z:d.z*2},{dmg:.7,drag:1,life:40});f.sound('entity.arrow.shoot',1.3)}return true}).dmg('1발 ×0.7').desc('0.4초 예고 뒤 0.3초 간격으로 빠른 화살 2발.'),
+   new Pat('blizzard','눈보라').fromPhase(2).weight(2).cooldown(360).big().glow(BIG).sound('block.powder_snow.break',.5).when('눈보라가 없을 때')
+    .onFire(()=>{bliz=true;const last=new Map(),still=new Map();f.every(el=>{if(el>=200){bliz=false;return false}f.particle('SNOWFLAKE',{x:CX,y:3,z:CZ},60,9,2.5,9,.03);if(el%10)return true;
+      for(const p of f.targets()){const b=last.get(p);last.set(p,{x:p.x,z:p.z,y:p.y});const moved=!b||Math.hypot(b.x-p.x,b.z-p.z,b.y-p.y)>.4,w=moved?0:(still.get(p)||0)+10;still.set(p,w);
+        if(w>=60){f.effect(p,'얼음',30);f.effect(p,'구속',30,1);f.actionBar('움직여야 해요!','#55ffff');if(w%20===0){f.hurt(p,.5);f.sound('entity.player.hurt_freeze')}}else if(w>=40)f.actionBar('몸이 얼어붙고 있어요','#55ffff')}return true})})
+    .dmg('3초 이상 멈추면 1초마다 ×0.5 · 구속').desc('10초 동안 방 전체에 눈이 내려요. 0.5초마다 위치를 보고, 3초 동안 0.4블록도 안 움직이면 얼기 시작해요.')]},
+ onPhase(f,n){if(n===2)for(let i=0;i<2;i++)f.summon('stray',f.spotAway(5,2),'서리 궁수')}},
+
+{id:'raid_chief',name:'약탈단 두목',zone:2,hp:480,
+ about:'라바저 위에 필리저, 체력을 함께 쓰는 두 몸. 라바저는 물어뜯고, 바닥 선을 따라 들이받고(벽이면 2초 기절), 주변을 구른다. 기수는 따로 계속 쏜다: 초록 섬광과 선, 0.5초 뒤 화살. 2페이즈: 기수가 내려 걸어 다니며 쏘고 변명자 2명. 3페이즈: 2연속 돌진, 기수 연사 빨라짐. 각성: 소환사가 함께 내려 송곳니 줄을 보낸다.',
+ mob:()=>({kind:'ravager',scale:1}),
+ init(f){const r=ent({kind:'pillager',name:'기수',mounted:f.phase<2});if(!r.mounted){const s=f.spotAway(5,2);r.x=r.px=s.x;r.z=r.pz=s.z}f.rider=r;
+   if(f.awakened&&f.phase>=2)f.caster=f.summon('evoker',f.spotAway(6,2),'약탈단 소환사')},
+ patterns(f){let line=null;
+  const clear=()=>{if(line){line.remove();line=null}};
+  const aim=()=>{const d=fdir(f.boss,f.focus);f.face(d);line.aim(f.boss,d,20)};
+  return[
+   new Pat('charge','들이받기').weight(4).cooldown(120).big().glow(BIG).sound('entity.ravager.roar',.8).active(32).recover(16)
+    .repeats(()=>f.phase>=3?2:1).repeatTelegraph(Math.max(16,Math.floor(f.telegraph*2/3)))
+    .onStart(()=>{clear();line=f.line(f.boss,'red',C.RED,2.4);aim()}).onTelegraph(el=>{if(el>=f.telLen-AIM)line.lock();else aim()})
+    .onFire(()=>{const d=line.dir;clear();f.sound('entity.ravager.attack',.7);f.dash(d,1.05,28,.6,1.5,p=>f.knock(p,f.boss,1.6,.6),()=>{f.sound('entity.ravager.stunned');f.particle('BLOCK',at(f.boss,1),40,.7,.6,.7,0,{col:BLOCKCOL.stone});f.stun(40)})})
+    .onActive(()=>f.moving()).onCancel(clear).dmg('×1.5 · 강한 넉백').desc('폭 2.4 빨간 선을 따라 1.4초까지 돌진해요. 벽에 박으면 2초 기절. 3페이즈는 0.8초 예고로 한 번 더.'),
+   new Pat('stomp','발 구르기').weight(3).cooldown(90).glow(MELEE).sound('entity.ravager.step',.5).when('6블록 안에 플레이어')
+    .onStart(()=>{const p=at(f.boss);f.strike(p,4,f.telLen,1,q=>f.knock(q,p,1,.5),()=>{f.sound('entity.generic.explode',.6);f.particle('EXPLOSION',at(p,.5),6,1.6,.2,1.6,0)})}).dmg('×1.0 · 넉백').desc('제자리 반지름 4 원.')]},
+ specials:[
+  {id:'rider',name:'기수 사격',desc:'3.5초마다(내린 뒤 2.8초, 3페이즈 2.2초) 가장 가까운 플레이어에게 0.5초 동안 초록 섬광과 선을 그리고 화살(×0.6)을 쏴요. 패턴과 상관없이 계속돼요.',run(f){const r=f.rider,t=f.nearest(r);f.sound('item.crossbow.loading_end');
+    f.every(el=>{const from=f.eye(r),to=at(t,1);if(el<10){f.dust(from,C.GREEN,6,.25);f.dline(from,to,C.GREEN,.8);return true}
+      const v={x:to.x-from.x,y:to.y-from.y,z:to.z-from.z},l=Math.hypot(v.x,v.y,v.z);f.shootFrom(from,'arrow',{x:v.x/l*2.2,y:v.y/l*2.2,z:v.z/l*2.2},{dmg:.6,drag:1,life:40});f.sound('item.crossbow.shoot');return false})}},
+  {id:'fangline',name:'소환사 송곳니 줄',desc:'각성 2페이즈부터. 소환사가 5.5초마다 가장 가까운 플레이어 쪽으로 폭 1.4, 12블록 송곳니 줄을 보내요(×0.8).',needs:'awak2',run(f){
+    if(!f.caster||f.caster.gone)f.caster=f.summon('evoker',f.spotAway(6,2),'약탈단 소환사');const c=f.caster,from=f.floor(c),t=f.nearest(from),d=fdir(from,t),w=f.line(from,'red',C.RED,1.4);w.aim(from,d,12);const len=w.len;
+    f.sound('entity.evoker.prepare_attack');f.later(Math.max(STEP,f.telegraph-AIM),()=>w.lock());
+    f.later(f.telegraph,()=>{w.remove();for(let k=1;k<=len;k+=1.2)f.fangs(off(from,d,k));f.sound('entity.evoker_fangs.attack');for(const p of f.along(from,d,len,.7))f.hurt(p,.8)})}}],
+ onPhase(f,n){if(n!==2)return;const r=f.rider;r.mounted=false;const s=f.spotAway(5,2);r.x=r.px=s.x;r.z=r.pz=s.z;r.y=0;f.sound('entity.pillager.celebrate',.8);
+   for(let i=0;i<2;i++)f.summon('vindicator',f.spotAway(4,2),'약탈단 도끼잡이');if(f.awakened)f.caster=f.summon('evoker',f.spotAway(6,2),'약탈단 소환사')}},
+
+{id:'fang_priest',name:'송곳니 대사제',zone:2,hp:420,
+ about:'소환사. 예고한 주문만 쓴다. 바닥 선을 따라 송곳니 줄, 한 명을 둘러싸는 송곳니 원(원 밖으로), 벡스 3마리(동시에 6마리까지). 2페이즈: 순간이동 후 방을 가로지르는 십자. 3페이즈: 방을 4×4로 나눠 초록 칸만 남기고 물어뜯는 송곳니 파도 3연속. 각성: 파도 사이에 벡스 2마리.',
+ mob:()=>({kind:'evoker',scale:1}),
+ patterns(f){let line=null,ringAt,crossAt,safe=[],round=0;const FANGS='#664c59',VEXC='#b3b3cc',WOLO='#b39966';
+  const cast=s=>{f.spell=s};
+  const clear=()=>{if(line){line.remove();line=null}};
+  const aim=()=>{const d=fdir(f.boss,f.focus);f.face(d);line.aim(f.boss,d,18)};
+  const vexes=n=>{f.sound('entity.evoker.cast_spell');for(let i=0;i<n;i++){const v=f.summon('vex',{x:f.boss.x+rnd()*3-1.5,z:f.boss.z+rnd()*3-1.5},'벡스',{y:1.2})}};
+  const cs=19/4,cellOf=p=>clampN(Math.floor((p.x-1)/cs),0,3)*4+clampN(Math.floor((p.z-1)/cs),0,3),cellC=c=>({x:1+(Math.floor(c/4)+.5)*cs,y:0,z:1+(c%4+.5)*cs});
+  const near=c=>clampN(Math.floor(c/4)+Math.floor(rnd()*3)-1,0,3)*4+clampN(c%4+Math.floor(rnd()*3)-1,0,3);
+  return[
+   new Pat('line','송곳니 줄').weight(4).cooldown(70).glow(RANGED).sound('entity.evoker.prepare_attack',1)
+    .onStart(()=>{clear();cast(FANGS);line=f.line(f.boss,'red',C.RED,1.6);aim()}).onTelegraph(el=>{if(el>=f.telLen-AIM)line.lock();else aim()})
+    .onFire(()=>{const from=line.from,d=line.dir,len=line.len;clear();for(let k=1;k<=len;k+=1.2)f.fangs(off(from,d,k));f.sound('entity.evoker_fangs.attack');for(const p of f.along(from,d,len,.8))f.hurt(p,1)})
+    .onEnd(()=>cast(null)).onCancel(()=>{clear();cast(null)}).dmg('×1.0').desc('폭 1.6, 18블록 선이 타깃을 따라가다 고정되고 1.2블록 간격으로 송곳니가 솟아요.'),
+   new Pat('ring','송곳니 원').weight(3).cooldown(100).glow(RANGED).sound('entity.evoker.prepare_attack',.7)
+    .onStart(()=>{cast(FANGS);ringAt=f.floor(f.focus);const p=ringAt;f.strike(p,3.5,f.telLen,1.2,null,()=>{f.sound('entity.evoker_fangs.attack',.9);f.fangs(p);
+      for(let r=1.75;r<=3.5;r+=1.75){const n=Math.ceil(Math.PI*2*r/1.2);for(let i=0;i<n;i++){const a=Math.PI*2*i/n;f.fangs({x:p.x+Math.cos(a)*r*.9,z:p.z+Math.sin(a)*r*.9})}}})})
+    .onEnd(()=>cast(null)).onCancel(()=>cast(null)).dmg('×1.2').desc('타깃 발밑에 반지름 3.5 원. 터질 때 가운데와 두 겹의 원으로 송곳니가 솟아요.'),
+   new Pat('vexes','벡스 소환').weight(2).cooldown(240).glow(RANGED).sound('entity.evoker.prepare_summon',1).when('벡스 3마리 이하')
+    .onStart(()=>cast(VEXC)).onTelegraph(()=>f.particle('END_ROD',at(f.boss,2.2),4,.4,.3,.4,.02)).onFire(()=>vexes(3)).onEnd(()=>cast(null)).onCancel(()=>cast(null))
+    .dmg('벡스 공격 ×0.4').desc('머리 위로 엔드 막대 빛이 오르고 벡스 3마리를 불러요. 벡스는 방 가운데에 묶여 있어요.'),
+   new Pat('cross','십자 송곳니').fromPhase(2).weight(3).cooldown(140).glow(BIG).big().sound('entity.illusioner.prepare_blindness',.8)
+    .onStart(()=>{f.particle('WITCH',at(f.boss,1),30,.3,.8,.3,.1);f.teleportBody(f.spotAway(6,3));f.particle('WITCH',at(f.boss,1),30,.3,.8,.3,.1);f.sound('entity.enderman.teleport',.8);cast(FANGS);
+      crossAt=f.floor(f.boss);f.rect({x:CX,z:crossAt.z},9.5,1.1,f.telLen,'red',C.RED,true);f.rect({x:crossAt.x,z:CZ},1.1,9.5,f.telLen,'red',C.RED,true)})
+    .onFire(()=>{const p=crossAt;for(let d=-9.5+.6;d<9.5;d+=1.2){f.fangs({x:CX+d,z:p.z});f.fangs({x:p.x,z:CZ+d})}f.sound('entity.evoker_fangs.attack',.8);
+      f.dbg({t:'rect',x:CX,z:p.z,hx:9.5,hz:1.1});f.dbg({t:'rect',x:p.x,z:CZ,hx:1.1,hz:9.5});for(const q of f.targets())if((Math.abs(q.x-p.x)<=1.1||Math.abs(q.z-p.z)<=1.1)&&q.y<3)f.hurt(q,1.2)})
+    .onEnd(()=>cast(null)).onCancel(()=>cast(null)).dmg('×1.2').desc('플레이어와 먼 곳으로 순간이동한 뒤, 자기 자리를 지나는 방 끝에서 끝까지의 십자(폭 2.2)를 표시해요.'),
+   new Pat('wave','송곳니 파도').fromPhase(3).weight(4).cooldown(320).glow(BIG).big().sound('entity.evoker.prepare_wololo',.6).telegraph(60).repeatTelegraph(34).repeats(()=>{round=0;return 3})
+    .onStart(()=>{cast(FANGS);let next=[];if(round===0||!safe.length){f.targets().slice(0,2).forEach(t=>next.push(near(cellOf(t))))}else{next.push(near(safe[0]));if(rnd()<.5)next.push(near(safe[safe.length-1]))}
+      safe=[];for(const c of next)if(!safe.includes(c)){safe.push(c);f.safeZone(cellC(c),cs/2,cs/2,f.telLen)}round++})
+    .onFire(()=>{for(let c=0;c<16;c++){if(safe.includes(c))continue;const m=cellC(c);for(let i=0;i<3;i++)f.fangs({x:m.x+(rnd()-.5)*cs*.8,z:m.z+(rnd()-.5)*cs*.8})}
+      f.sound('entity.evoker_fangs.attack',.7);for(const q of f.targets())if(!safe.includes(cellOf(q)))f.hurt(q,1.5);if(f.awakened&&round<3)vexes(2)})
+    .onEnd(()=>cast(null)).onCancel(()=>cast(null)).dmg('안전 칸 밖 ×1.5, 3번').desc('방을 4×4 칸(한 칸 4.75블록)으로 나눠 플레이어 옆 칸 1~2개만 초록으로 남기고 나머지를 물어뜯어요. 첫 번째는 3초, 그다음은 1.7초 예고이고 안전 칸은 이웃 칸으로 옮겨 가요.')]}},
+
+{id:'bastion_champion',name:'성채 투사',zone:2,hp:480,
+ about:'황금 도끼를 든 피글린 브루트. 앞쪽 부채꼴을 세 번 베고(마지막 전에 0.5초 멈춤), 황금 방패를 든다: 들고 있는 동안 정면 피해 70% 감소, 느리게만 돌고, 마지막에 방패 밀치기. 2페이즈: 호글린 2마리, 방패를 더 오래. 3페이즈: 방패를 버리고 빨라지며 표시된 원으로 도약. 각성: 호글린 대신 조글린, 4연타.',
+ mob:()=>({kind:'brute',scale:1.3}),
+ patterns(f){const sw=f.awakened?4:3;let shield=null,bashLine=null,bashed=false,landing;
+  const drop=()=>{f.shielding=false;if(bashLine){bashLine.remove();bashLine=null}f.discard(shield);shield=null};
+  const guard=el=>{const hold=f.phase>=2?160:100;
+    if(el<hold-f.telegraph){const t=f.nearest(f.boss);if(t){const cur=Math.atan2(f.boss.fz,f.boss.fx),want=Math.atan2(t.z-f.boss.z,t.x-f.boss.x);let d=want-cur;while(d>Math.PI)d-=Math.PI*2;while(d<-Math.PI)d+=Math.PI*2;
+      const n=cur+clampN(d,-4.5*DEG,4.5*DEG);f.boss.fx=Math.cos(n);f.boss.fz=Math.sin(n)}}
+    else if(el<hold){if(!bashLine){bashLine=f.line(f.boss,'red',C.RED,2);bashLine.aim(f.boss,f.facing(),7);f.sound('entity.piglin_brute.angry',1.2)}if(el>=hold-AIM)bashLine.lock()}
+    else if(!bashed){bashed=true;const d=bashLine?bashLine.dir:f.facing();if(bashLine){bashLine.remove();bashLine=null}f.sound('entity.iron_golem.attack',.7);f.dash(d,.9,10,.8,1,p=>f.knock(p,f.boss,1.3,.5))}
+    return el<hold||f.moving()};
+  return[
+   new Pat('combo',sw+'연타').weight(4).cooldown(90).glow(MELEE).sound('entity.piglin_brute.angry',.7).when('5.5블록 안에 플레이어').active((sw-1)*12+10+STEP)
+    .onStart(()=>f.combo(sw,f.telLen,12,10,4,50*DEG,.9,.45,null,()=>f.sound('entity.player.attack.sweep',.6))).dmg('한 번에 ×0.9').desc('반지름 4, 좌우 50° 부채꼴을 0.6초 간격으로 베고, 마지막 한 번은 0.5초 더 기다렸다가 베요. 두 번째부터는 타깃 쪽으로 한 걸음씩 파고들어요.'),
+   new Pat('guard','금 방패').phases(1,2).weight(3).cooldown(200).telegraph(10).glow(MELEE).sound('item.shield.block',.6).active(178).recover(16)
+    .onStart(()=>{drop();f.shielding=true;bashed=false;shield=f.prop({type:'shield'})}).onActive(guard).onEnd(drop).onCancel(drop)
+    .dmg('밀치기 ×1.0 · 넉백 · 정면(±70°)에서 받는 피해 30%만').desc('황금 방패를 세우고 5초(2페이즈 8초) 동안 초당 45°로만 플레이어 쪽으로 돌아요. 끝나기 1초 전에 앞으로 폭 2, 7블록 밀치기 선을 그리고 돌진해요.'),
+   new Pat('leap','도약 내려찍기').fromPhase(3).weight(4).cooldown(100).big().glow(BIG).sound('entity.piglin_brute.angry',.5)
+    .onStart(()=>{landing=f.clamp(f.focus,1.5);const p=landing;f.strike(p,3.5,f.telLen,1.4,q=>f.knock(q,p,.9,.5),()=>{f.sound('entity.generic.explode',.7);f.particle('EXPLOSION',at(p,.5),5,1.4,.2,1.4,0)})})
+    .onTelegraph(el=>{if(el===Math.max(STEP,f.telLen-14))f.leap(landing,Math.min(14,f.telLen-STEP))}).dmg('×1.4 · 넉백').desc('타깃 자리에 반지름 3.5 원을 그리고 도약해 내려찍어요.')]},
+ onPhase(f,n){if(n===2)for(let i=0;i<2;i++)f.summon(f.awakened?'zoglin':'hoglin',f.spotAway(4,2),f.awakened?'조글린':'호글린',{scale:.8});
+   else if(n===3){f.shielding=false;f.sound('item.shield.break',.7);f.particle('BLOCK',at(f.boss,1.2),40,.5,.6,.5,0,{col:BLOCKCOL.gold});f.actionBar('투사가 방패를 버리고 광폭해졌어요!')}}},
+
+{id:'flame_watcher',name:'화염 감시자',zone:2,hp:400,
+ about:'블레이즈. 바닥 조금 위에 떠 있고(4블록 이하), 8초마다 3초 동안 노랗게 빛나며 내려앉는다: 근접 무기의 시간. 표시된 자리로 화염구 3발, 빨간 원에서 불기둥 3개. 2페이즈: 작은 블레이즈 2마리. 3페이즈: 내려앉아 주위로 불꽃 선을 돌린다(뛰어넘거나 앞서 달리기). 각성: 선이 두 갈래.',
+ mob:()=>({kind:'blaze',scale:1.5,hover:2.2,fly:true}),
+ patterns(f){let arms=[],ang=0;const burnt=new Map();
+  const burn=p=>f.effect(p,'불',60);
+  const hold=()=>{f.boss.hover=2.2};
+  const settle=()=>{f.boss.hover=0};
+  const aimWheel=()=>{arms.forEach((l,i)=>{const a=ang+Math.PI*2*i/arms.length;l.aim(f.floor(f.boss),{x:Math.cos(a),z:Math.sin(a)},13)})};
+  const clearW=()=>{arms.forEach(l=>l.remove());arms=[];f.boss.hover=2.2};
+  const turn=el=>{settle();const turned=Math.PI*2/60*Math.min(1,(el+STEP)/30);ang+=turned;aimWheel();const m=f.floor(f.boss);
+    arms.forEach((l,i)=>{const a=ang+Math.PI*2*i/arms.length,d={x:Math.cos(a),z:Math.sin(a)};for(let k=1;k<=l.len;k+=.8)f.particle('FLAME',{x:m.x+d.x*k,y:.25,z:m.z+d.z*k},1,.05,.08,.05,.005);
+      for(const p of f.targets()){const dist=fdist(p,m);if(dist<1.2||dist>l.len+.3||p.y>.45||f.age<(burnt.get(p)||0))continue;
+        let past=(a-Math.atan2(p.z-m.z,p.x-m.x))%(Math.PI*2);if(past<0)past+=Math.PI*2;const pad=.4/dist;
+        if(past<=turned+pad||past>=Math.PI*2-pad){burnt.set(p,f.age+20);f.hurt(p,.8);burn(p)}}});
+    if(el%20===0)f.sound('block.fire.ambient',.8);return true};
+  return[
+   new Pat('fireballs','화염구 3연사').weight(4).cooldown(80).glow(RANGED).sound('entity.blaze.burn',1).when('내려앉지 않았을 때').active(18)
+    .onStart(()=>{const t=f.focus;for(let i=0;i<3;i++){const a={x:t.x+(i?(rnd()-.5)*5:0),z:t.z+(i?(rnd()-.5)*5:0)},s=f.clamp(a,.5),ticks=f.telLen+i*8;
+      f.strike(s,1.6,ticks,.9,burn,()=>{f.sound('entity.generic.explode',1.6);f.particle('FLAME',at(s,.3),30,.64,.3,.64,.03)});
+      f.later(Math.max(0,ticks-10),()=>{const e=f.eye(f.boss),v={x:s.x-e.x,y:.3-e.y,z:s.z-e.z},l=Math.hypot(v.x,v.y,v.z);f.shoot(f.boss,'fireball',{x:v.x/l*1.1,y:v.y/l*1.1,z:v.z/l*1.1},{drag:1,life:30});f.sound('entity.blaze.shoot')})}})
+    .onTelegraph(()=>{hold();f.particle('FLAME',at(f.boss,1.2),6,.5,.7,.5,.01)}).onActive(()=>{hold();return true}).dmg('1곳 ×0.9 · 불 3초').desc('첫 발은 타깃 자리, 나머지 둘은 ±2.5블록 흩어진 반지름 1.6 원이에요. 0.4초 간격으로 터지고, 화염구는 터지기 0.5초 전에 날아가요(공은 보여 주기만 해요).'),
+   new Pat('pillars','불기둥').weight(3).cooldown(110).glow(RANGED).sound('item.firecharge.use',.6).when('내려앉지 않았을 때')
+    .onStart(()=>{const ts=f.targets();for(let i=0;i<3;i++){const s=i<ts.length?f.floor(ts[i]):f.randomSpot(2);f.strike(s,2,f.telLen,1.1,burn,()=>{f.sound('entity.blaze.shoot',.6);
+      f.every(el=>{for(let y=.2;y<4;y+=.6)f.particle('FLAME',at(s,y),5,.7,.2,.7,.01);return el<10})})}}).onTelegraph(hold).dmg('×1.1 · 불 3초').desc('플레이어 발밑(부족하면 무작위)에 반지름 2 원 3개. 터지면 0.5초 동안 4블록 높이 불기둥.'),
+   new Pat('wheel','불꽃 바퀴').fromPhase(3).weight(4).cooldown(260).big().glow(BIG).sound('entity.blaze.ambient',.5).when('내려앉지 않았을 때').active(180)
+    .onStart(()=>{clearW();ang=rnd()*Math.PI*2;for(let i=0;i<(f.awakened?2:1);i++)arms.push(f.line(f.boss,'red',C.RED,.8));aimWheel()})
+    .onTelegraph(()=>{settle();aimWheel()}).onActive(turn).onEnd(clearW).onCancel(clearW).dmg('×0.8 · 불 (1초에 한 번)').desc('내려앉아 길이 13, 폭 0.8 불꽃 선을 9초 동안 돌려요. 1.5초에 걸쳐 빨라져 6초에 한 바퀴. 0.45블록 이상 점프하거나 블레이즈 바로 옆(1.2블록)이면 안 맞아요.')]},
+ specials:[{id:'land',name:'내려앉기',desc:'8초마다 3초 동안 바닥으로 내려와 노랗게 빛나요. 이때는 화염구·불기둥·불꽃 바퀴를 쓰지 않아요.',run(f){f.boss.hover=0;f.glow(MELEE);f.log('내려앉기 3초');f.later(60,()=>{f.boss.hover=2.2;f.glow(null)})}}],
+ onPhase(f,n){if(n===2)for(let i=0;i<2;i++)f.summon('blaze',f.spotAway(5,2),'작은 화염 감시자',{scale:.7,y:1.5})}},
+
+{id:'black_knight',name:'검은 성의 기사',zone:3,hp:650,
+ about:'네더라이트 검을 든 위더 스켈레톤. 앞 부채꼴 3연격, 제자리 회전 베기, 표시된 자리로 위더 해골 2개. 모두 위더를 건다. 2페이즈(75%): 작은 위더 스켈레톤 2. 3페이즈(50%): 방 절반씩 차례로 시드는 검은 장벽. 4페이즈(25%): 검 잔상이 걸린 선을 따라 그림자 돌진 3연속. 각성: 돌진 경로가 3초간 시든다.',
+ mob:()=>({kind:'wither_skeleton',scale:1.4}),
+ patterns(f){let line=null,images=[],dashFrom,across=false,low=false,fresh=false;const wither=p=>f.effect(p,'위더',80,1);
+  const wallC=()=>{const q=19/4*(low?-1:1);return{x:CX+(across?q:0),y:0,z:CZ+(across?0:q)}};
+  const inWall=(p,a,l)=>{const o=a?p.x-CX:p.z-CZ;return l?o<0:o>=0};
+  const clearS=()=>{if(line){line.remove();line=null}images.forEach(i=>f.discard(i));images=[]};
+  const aimS=()=>{const d=fdir(f.boss,f.focus);f.face(d);line.aim(f.boss,d,22);images.forEach((im,i)=>{const p=off(line.from,d,line.len*(i+1)/(images.length+1));im.x=p.x;im.z=p.z;im.dx=d.x;im.dz=d.z})};
+  const trail=()=>{if(!f.awakened||!dashFrom)return;const to=f.boss,d=fdir(dashFrom,to),len=fdist(dashFrom,to);
+    for(let k=0;k<=len;k+=2.25)f.hazard(off(dashFrom,d,k),1.5,60,20,p=>{wither(p);f.hurt(p,.5)},s=>f.particle('SQUID_INK',at(s,.4),6,.6,.2,.6,.01));dashFrom=null};
+  return[
+   new Pat('triple','3연격').weight(4).cooldown(80).glow(MELEE).sound('item.trident.riptide_1',.6).when('6블록 안에 플레이어').active(2*10+STEP)
+    .onStart(()=>f.combo(3,f.telLen,10,0,4,45*DEG,.8,.55,wither,()=>f.sound('entity.player.attack.sweep',.7))).dmg('한 번에 ×0.8 · 위더 II 4초').desc('반지름 4, 좌우 45° 부채꼴을 0.5초 간격으로 세 번, 매번 타깃 쪽으로 돌며 파고들어요.'),
+   new Pat('spin','회전 베기').weight(3).cooldown(90).glow(MELEE).sound('entity.wither_skeleton.ambient',.5).when('4.5블록 안에 플레이어')
+    .onStart(()=>{const p=at(f.boss);f.strike(p,3,f.telLen,1.2,q=>{wither(q);f.knock(q,p,.7,.35)},()=>{f.sound('entity.player.attack.sweep',.5);f.particle('SWEEP_ATTACK',at(p,1),10,1.5,.2,1.5,0)})}).dmg('×1.2 · 위더 · 넉백').desc('제자리 반지름 3 원.'),
+   new Pat('skulls','위더 해골').weight(3).cooldown(100).glow(RANGED).sound('entity.wither.shoot',1.2).active(10)
+    .onStart(()=>{const first=f.focus;for(let i=0;i<2;i++){let a={x:first.x,z:first.z};if(i){const o=f.targets().find(p=>p!==first);if(o)a={x:o.x,z:o.z};else{const t=rnd()*Math.PI*2;a={x:a.x+Math.cos(t)*3,z:a.z+Math.sin(t)*3}}}
+      const s=f.clamp(a,.5),ticks=f.telLen+i*8;f.strike(s,2.2,ticks,1,wither,()=>{f.sound('entity.generic.explode',1.2);f.particle('EXPLOSION',at(s,.5),3,.6,.3,.6,0);f.particle('SMOKE',at(s,.5),30,.88,.4,.88,.02)});
+      f.later(Math.max(0,ticks-10),()=>{const e=f.eye(f.boss),v={x:s.x-e.x,y:.3-e.y,z:s.z-e.z},l=Math.hypot(v.x,v.y,v.z);f.shoot(f.boss,'skull',{x:v.x/l,y:v.y/l,z:v.z/l},{drag:1,life:30})})}})
+    .dmg('×1.0 · 위더').desc('타깃 자리와 다른 플레이어(없으면 3블록 옆)에 반지름 2.2 원. 0.4초 간격으로 터지고 해골은 터지기 0.5초 전에 날아가요.'),
+   new Pat('wall','검은 장벽').fromPhase(3).weight(3).cooldown(300).big().glow(BIG).mobile().sound('entity.wither.ambient',.6).telegraph(40).repeatTelegraph(40).active(60).repeats(()=>{fresh=true;return 2})
+    .onStart(()=>{if(fresh){fresh=false;across=rnd()<.5;low=rnd()<.5}else low=!low;f.rect(wallC(),across?4.75:9.5,across?9.5:4.75,f.telLen,'red',C.RED,true)})
+    .onFire(()=>{const w=wallC(),a=across,l=low;f.sound('entity.wither.break_block',.6);f.every(el=>{if(el>60)return false;if(el%4===0)f.particle('SQUID_INK',at(w,.6),50,a?2.4:4.75,.4,a?4.75:2.4,.01);
+      if(el%10===0){f.dbg({t:'rect',x:w.x,z:w.z,hx:a?4.75:9.5,hz:a?9.5:4.75});for(const p of f.targets())if(inWall(p,a,l)){wither(p);f.hurt(p,.5)}}return true})})
+    .dmg('안에 있으면 0.5초마다 ×0.5 · 위더').desc('방의 절반을 2초 표시한 뒤 3초 동안 먹물이 차오르며 시들게 해요. 이어서 반대쪽 절반. 표시하는 동안 기사는 계속 움직여요.'),
+   new Pat('shadow','그림자 돌진').fromPhase(4).weight(4).cooldown(200).big().glow(BIG).sound('entity.wither.hurt',.5).active(24).recover(16).repeats(()=>3).repeatTelegraph(Math.max(16,f.telegraph))
+    .onStart(()=>{clearS();line=f.line(f.boss,'red',C.RED,1.8);for(let i=0;i<4;i++)images.push(f.prop({type:'sword',x:f.boss.x,z:f.boss.z,dx:0,dz:1}));aimS()})
+    .onTelegraph(el=>{if(el>=f.telLen-AIM)line.lock();else aimS()})
+    .onFire(()=>{const d=line.dir;line.remove();line=null;dashFrom=at(f.boss);f.sound('entity.enderman.teleport',.5);f.particle('LARGE_SMOKE',at(f.boss,1),20,.4,.8,.4,.02);f.dash(d,1.3,20,.9,1.5,wither,trail,trail)})
+    .onActive(()=>f.moving()).onEnd(clearS).onCancel(clearS).dmg('×1.5 · 위더 (각성: 경로 1초마다 ×0.5)').desc('폭 1.8, 22블록 선 위에 검 잔상 4개가 걸리고, 선이 고정된 뒤 빠르게 돌진해요. 세 번 연달아.')]},
+ onPhase(f,n){if(n===2)for(let i=0;i<2;i++)f.summon('wither_skeleton',f.spotAway(4,2),'검은 성의 병사',{scale:.9})}},
+
+{id:'pale_tree',name:'창백한 고목',zone:3,hp:600,
+ about:'퍼즐 보스 삐걱이. 누가 보고 있으면 멈추고 아무도 안 보면 빠르게 온다(혼자면 시선이 끊긴 뒤 0.7초 대기). 심장이 방 둘레 기둥에 있고, 하나라도 남아 있으면 몸은 피해를 1/10만 받는다. 심장은 보스 체력 8%를 받으면 부서지며 그 페이즈를 가져간다. 남은 심장은 다른 기둥으로 옮기고 작은 삐걱이가 들어온다. 시선을 돌린 사람 발밑엔 뿌리 덫. 심장이 다 없으면 시선을 무시하고 걸어오며, 아무도 안 볼 때 등 뒤로 돌아가 크게 친다. 각성: 심장 하나 더, 심장이 부서진 자리에 뿌리.',
+ mob:()=>({kind:'creaking',scale:1.6}),
+ init(f){const lo=3.5,hi=17.5,mid=10.5;f.pillars=[[lo,lo],[hi,lo],[lo,hi],[hi,hi],[mid,lo],[mid,hi],[lo,mid],[hi,mid]].map(([x,z])=>({x,z}));
+   f.pillars.forEach(p=>f.prop({type:'log',x:p.x,z:p.z}));f.hearts=[];const left=Math.max(0,f.phases-f.phase);
+   const free=f.pillars.map((_,i)=>i).sort(()=>rnd()-.5);for(let i=0;i<left;i++){const pi=free[i];f.hearts.push({pillar:pi,prop:f.prop({type:'heart',x:f.pillars[pi].x,z:f.pillars[pi].z})})}},
+ patterns(f){return[
+   new Pat('swipe','후려치기').fromPhase(f.phases).weight(4).cooldown(50).glow(MELEE).sound('entity.creaking.attack',.7).when('3.5블록 안에 플레이어 · 심장이 없을 때')
+    .onStart(()=>{const t=f.nearest(f.boss),d=t?fdir(f.boss,t):f.facing();f.face(d);f.slash(f.boss,d,3.5,55*DEG,f.telLen,1,p=>f.knock(p,f.boss,.6,.3))}).dmg('×1.0 · 넉백').desc('반지름 3.5, 좌우 55° 부채꼴.'),
+   new Pat('ambush','등 뒤의 일격').fromPhase(f.phases).weight(5).cooldown(120).telegraph(16).big().glow(BIG).sound('entity.creaking.activate',.5).when('아무도 보고 있지 않을 때 · 심장이 없을 때')
+    .onStart(()=>{const t=f.focus,look={x:t.fx,z:t.fz};f.particle('PALE_OAK_LEAVES',at(f.boss,1.5),30,.5,1,.5,0);f.teleportBody({x:t.x-look.x*2,z:t.z-look.z*2});
+      const p=at(f.boss),d=fdir(p,t);f.face(d);f.sound('entity.creaking.freeze',.6);f.slash(p,d,3.5,60*DEG,f.telLen,1.8,q=>f.knock(q,p,1,.4),()=>f.sound('entity.creaking.attack',.5))})
+    .dmg('×1.8 · 넉백').desc('타깃이 바라보는 방향의 반대쪽 2블록 뒤로 순간이동해, 0.8초 예고 뒤 반지름 3.5, 좌우 60° 부채꼴로 쳐요.')]},
+ specials:[
+  {id:'roots',name:'뿌리 덫',desc:'보던 사람이 시선을 돌리면(5초에 한 번) 그 사람 발밑에 반지름 2 원. 맞으면 ×0.5와 구속 V 2초.',run(f){const p=f.floor(f.players[0]);f.sound('block.moss_carpet.place',.6);
+    f.strike(p,2,f.telegraph,.5,q=>f.effect(q,'구속',40,4),()=>f.particle('BLOCK',at(p,.3),40,.8,.2,.8,0,{col:BLOCKCOL.pale_moss}))}},
+  {id:'heart',name:'심장 파괴',desc:'심장은 보스 체력의 8%를 받으면 부서지고 그 페이즈의 남은 체력을 가져가요. 남은 심장은 다른 기둥으로 옮겨 가고(주황 선), 작은 삐걱이가 들어와요. 각성이면 부서진 자리에 반지름 3 뿌리 장판이 남아요.',needs:'heart',run(f){
+    const h=f.hearts[0];if(!h){f.log('남은 심장이 없어요');return}removeHeart(f,h);f.actionBar('심장이 부서졌어요!','#ffaa00');if(!f.lastPhase())f.beginPhase(f.phase+1)}}],
+ onPhase(f,n){const left=Math.max(0,f.phases-n);while(f.hearts.length>left)removeHeart(f,f.hearts[f.hearts.length-1]);
+   const used=new Set(f.hearts.map(h=>h.pillar)),free=f.pillars.map((_,i)=>i).filter(i=>!used.has(i)).sort(()=>rnd()-.5);
+   for(const h of f.hearts){if(!free.length)break;const from=at(f.pillars[h.pillar],1.5);h.pillar=free.shift();const to=f.pillars[h.pillar];h.prop.x=to.x;h.prop.z=to.z;f.dline(from,at(to,1.5),C.HEART,.5)}
+   if(!f.hearts.length)f.actionBar('고목이 시선을 무시하고 움직여요!');f.summon('creaking',f.spotAway(5,2),'작은 삐걱이',{scale:.7});f.sound('entity.creaking.spawn',1.2)}},
+
+{id:'deep_warden',name:'심연의 파수꾼',zone:3,hp:800,
+ about:'워든. 자기 의지는 꺼져 있어 화내거나 파고들지 않고 모든 공격이 패턴이다. 앞 부채꼴 내려치기, 방어구를 무시하는 음파 포격, 바닥을 퍼지는 고리(점프로 넘기), 플레이어 자리에 메아리를 남겨 1.5초 뒤 터뜨림, 플레이어를 띄우는 스컬크 촉수. 2페이즈(75%): 소리 표식. 3페이즈(50%): 비명체 결계. 4페이즈(25%): 심장 박동 8번 뒤 초록 타일 4개만 안전한 충격파, 음파 2연속. 각성: 고리 2개, 메아리 2개, 비명체 6개.',
+ mob:()=>({kind:'warden',scale:1}),
+ init(f){f.sculk=new Set();f.wards=[];if(f.phase>=2){laySculk(f,true);f.marking=true}if(f.phase>=3)raiseWards(f,true)},
+ patterns(f){let line=null,tiles=[];
+  const clear=()=>{if(line){line.remove();line=null}};
+  const aim=()=>{const d=fdir(f.boss,f.focus);f.face(d);line.aim(f.boss,d,24)};
+  const sonic=p=>p.glow(RANGED).sound('entity.warden.sonic_charge',1).recover(14).repeats(()=>f.phase>=4?2:1).repeatTelegraph(f.telegraph)
+    .onStart(()=>{if(f.marked){f.focus=f.marked;f.marked=null}clear();line=f.line(f.boss,'red',C.RED,1.8);aim()}).onTelegraph(el=>{if(el>=f.telLen-AIM)line.lock();else aim()})
+    .onFire(()=>{const from=line.from,d=line.dir,len=line.len;clear();f.sound('entity.warden.sonic_boom',1);for(let k=1.5;k<=len;k+=1.5)f.particle('SONIC_BOOM',off(from,d,k,1.6),1,0,0,0,0);
+      for(const p of f.along(from,d,len,.9)){f.pierce(p,1.2);f.knock(p,from,.8,.3)}}).onCancel(clear).dmg('×1.2 방어 무시 · 넉백');
+  const ring=m=>{const hit=new Set();f.every(el=>{const r=.35*el;if(r>14)return false;f.ring(m,r,C.TEAL);f.particle('SCULK_SOUL',at(m,.2),2,r*.5,0,r*.5,.01);if(r<1.5)return true;
+    for(const p of f.targets())if(Math.abs(fdist(p,m)-r)<=.6&&p.y<.35&&!hit.has(p)){hit.add(p);f.hurt(p,1)}return true})};
+  const image=(where,ticks)=>{const s=f.floor(where),sh=f.prop({type:'shard',x:s.x,z:s.z});f.later(ticks,()=>f.discard(sh));
+    f.strike(s,2.2,ticks,1,null,()=>{f.sound('entity.warden.sonic_boom',1.4);f.particle('SONIC_BOOM',at(s,1),1,0,0,0,0);f.dline(at(f.boss,1.8),at(s,1),C.TEAL,.6)})};
+  return[
+   new Pat('heartbeat','심장 박동').fromPhase(4).urgent().cooldown(520).telegraph(92).big().glow(BIG)
+    .onStart(()=>{tiles=[];for(let i=0;i<4;i++){let best=f.randomSpot(2.5),bg=-1;for(let t=0;t<10;t++){const s=f.randomSpot(2.5);let g=1e9;for(const q of tiles)g=Math.min(g,fdist(s,q));if(g>bg){best=s;bg=g}}tiles.push(best);f.safeZone(best,1.5,1.5,f.telLen)}})
+    .onTelegraph(el=>{[0,16,30,44,56,66,76,84].forEach((b,i)=>{if(b===el){f.sound('entity.warden.heartbeat',+(0.7+0.08*i).toFixed(2));f.ring(f.floor(f.boss),1.5+i*.5,C.RED)}})})
+    .onFire(()=>{f.sound('entity.warden.sonic_boom',.6);f.sound('entity.warden.roar',.8);f.particle('SONIC_BOOM',{x:CX,y:1.5,z:CZ},12,6,1,6,0);
+      for(const p of f.targets()){let safe=false;for(const t of tiles)safe=safe||(Math.abs(p.x-t.x)<=1.5&&Math.abs(p.z-t.z)<=1.5);if(!safe)f.hurt(p,1.8)}tiles=[]})
+    .dmg('초록 타일 밖 ×1.8').desc('초록 3×3 타일 4개를 서로 멀리 깔고, 4.6초 동안 점점 빨라지는 심장 박동과 빨간 고리를 보여 준 뒤 방 전체에 충격파를 내요. (0틱 박동은 예고 첫 단계가 2틱부터 불려서 실제로는 울리지 않아요.)'),
+   sonic(new Pat('sonic_mark','음파 포격 (표식)').urgent().cooldown(100).when('소리 표식 3개가 찬 플레이어가 있을 때')).desc('표식이 가득 찬 플레이어를 노리는 음파 포격. 빨간 선이 따라가다 고정돼요.'),
+   sonic(new Pat('sonic','음파 포격').weight(3).cooldown(100)).desc('폭 1.8, 24블록 선이 타깃을 따라가다 고정되고, 그 선을 따라 음파가 지나가요. 4페이즈는 같은 예고로 2연속.'),
+   new Pat('melee','내려치기').weight(5).cooldown(40).glow(MELEE).sound('entity.warden.angry',1.2).when('4블록 안에 플레이어')
+    .onStart(()=>{const t=f.nearest(f.boss),p=at(f.boss),d=t?fdir(p,t):f.facing();f.face(d);f.slash(p,d,4,55*DEG,f.telLen,1.5,q=>f.knock(q,p,.9,.4),()=>f.sound('entity.warden.attack_impact'))})
+    .dmg('×1.5 · 넉백').desc('반지름 4, 좌우 55° 부채꼴.'),
+   new Pat('tremor','땅 울림').weight(3).cooldown(140).big().glow(BIG).sound('entity.warden.dig',.7)
+    .onStart(()=>f.circle(f.boss,1.5,f.telLen,'red',C.RED,true)).onFire(()=>{const m=f.floor(f.boss);f.sound('entity.generic.explode',.5);ring(m);if(f.awakened)f.later(16,()=>ring(m))})
+    .dmg('고리에 닿으면 ×1.0 (점프로 넘기)').desc('발밑에 작은 원을 보인 뒤 청록 고리가 0.35블록/틱으로 14블록까지 퍼져요. 폭 1.2 띠에 발이 바닥에 붙어 있으면 맞아요. 각성은 0.8초 뒤 하나 더.'),
+   new Pat('echo','메아리 분신').weight(2).cooldown(120).telegraph(30).glow(RANGED).sound('entity.warden.listening',.8)
+    .onStart(()=>{const t=f.focus;image(t,f.telLen);if(f.awakened)f.later(10,()=>image(t,30))}).dmg('×1.0').desc('타깃 자리에 메아리 조각을 남기고 반지름 2.2 원이 1.5초 뒤 터져요. 각성은 0.5초 뒤 그때의 위치에 하나 더.'),
+   new Pat('tendrils','스컬크 촉수').weight(2).cooldown(140).telegraph(20).glow(RANGED).sound('block.sculk.charge',.6)
+    .onStart(()=>{const ts=f.targets();for(let i=0;i<3;i++){const s=i<ts.length?f.floor(ts[i]):f.randomSpot(2);f.strike(s,1.8,f.telLen,1,p=>{p.vy=.75},()=>{
+      const col=f.prop({type:'column',x:s.x,z:s.z,h:.1,t0:f.tk});f.sound('block.sculk.spread',.6);f.later(24,()=>f.discard(col))},'cyan',C.TEAL)}})
+    .dmg('×1.0 · 위로 띄움').desc('플레이어 발밑(부족하면 무작위)에 청록 원 3개. 터지면 스컬크 기둥이 3블록 솟았다 가라앉아요.')]},
+ specials:[
+  {id:'marks',name:'소리 표식',desc:'2페이즈부터 바닥 일부가 스컬크로 덮여요. 점프, 공격, 스컬크 위 걷기가 표식을 하나씩 쌓고(1.5초에 하나까지) 웅크리거나 멈추면 2초마다 하나 줄어요. 3개가 차면 다음 음파 포격의 타깃이 돼요. 방을 클릭한 뒤 P1으로 직접 해 보세요.',run(f){
+    if(!f.sculk.size)laySculk(f,false);f.marking=true;f.actionBar('소리를 내면 표식이 쌓여요. 웅크리거나 멈추면 줄어들어요.','#55ffff');f.every(el=>el<600)}},
+  {id:'wards',name:'비명체 결계',desc:'3페이즈부터 모서리에 비명체 4개(각성 6개). 하나라도 남으면 워든이 받는 피해 절반, 4초마다 모두 어둠. 근접 3번이나 화살 1번에 부서져요. 비명체를 클릭해 때려 보세요.',run(f){
+    if(!f.wards.length)raiseWards(f,false);f.every(el=>el<400)}}],
+ onStep(f){if(f.wards.length&&f.state!=='PHASE'&&f.age%80===0){for(const w of f.wards){f.sound('block.sculk_shrieker.shriek',1.2);f.particle('SCULK_SOUL',at(w,.8),12,.3,.5,.3,.05)}f.dark=60}
+   if(f.marking)listen(f,f.players[0])},
+ onPhase(f,n){if(n===2){laySculk(f,false);f.marking=true;f.actionBar('소리를 내면 표식이 쌓여요. 웅크리거나 멈추면 줄어들어요.','#55ffff')}else if(n===3){raiseWards(f,false);f.actionBar('비명체를 부수세요!','#55ffff')}}}
+];
+
+function removeHeart(f,h){f.hearts.splice(f.hearts.indexOf(h),1);const p=f.pillars[h.pillar];f.sound('block.creaking_heart.break',.8);f.particle('BLOCK',at(p,1.5),50,.4,.4,.4,0,{col:BLOCKCOL.heart});f.discard(h.prop);
+  if(f.awakened)f.hazard(p,3,600,20,q=>{f.effect(q,'구속',30,1);f.hurt(q,.4)},s=>{f.ring(s,3,C.ROOT);f.particle('BLOCK',at(s,.2),6,1.2,.1,1.2,0,{col:BLOCKCOL.pale_moss})})}
+function laySculk(f,quiet){for(let i=0;i<5;i++){const p=f.randomSpot(2.5);for(let x=Math.floor(p.x-2);x<=p.x+2;x++)for(let z=Math.floor(p.z-2);z<=p.z+2;z++){const m={x:x+.5,z:z+.5};if(f.inside(m,0)&&fdist(m,p)<=2){f.tempBlock(x,z,'sculk',1e6);f.sculk.add(x+','+z)}}
+  if(!quiet)f.particle('SCULK_SOUL',at(p,.3),20,1,.1,1,.02)}if(!quiet)f.sound('block.sculk.spread',.7)}
+function raiseWards(f,quiet){const lo=3.5,hi=17.5,mid=10.5,spots=[[lo,lo],[hi,lo],[lo,hi],[hi,hi]];if(f.awakened)spots.push([lo,mid],[hi,mid]);
+  for(const [x,z] of spots){f.wards.push(f.prop({type:'shrieker',x,z,hits:0}));if(!quiet)f.particle('SCULK_SOUL',{x,y:.5,z},20,.3,.4,.3,.03)}if(!quiet)f.sound('block.sculk_shrieker.shriek',.7)}
+function noise(f,p){if(!f.marking)return;f.marks=f.marks||{};const m=f.marks;if(f.age<(m.ready||0))return;m.ready=f.age+30;m.quiet=0;m.n=(m.n||0)+1;f.sound('entity.warden.tendril_clicks');
+  if(m.n>=3){m.n=0;f.marked=p;f.sound('entity.warden.listening_angry');f.actionBar('소리 표식이 가득 찼어요! 음파가 날아와요');
+    if(f.state==='IDLE'||f.state==='RECOVER'){const s=f.list.find(q=>q.id==='sonic_mark');f.play(s)}}}
+function listen(f,p){f.marks=f.marks||{};const m=f.marks,last=m.last;m.last={x:p.x,z:p.z};const moved=last?fdist(last,p):0,up=p.y>.35,was=m.up;m.up=up;
+  if(up){if(!was)noise(f,p)}else if(!UI.keys.shift&&moved>.03&&f.sculk.has(Math.floor(p.x)+','+Math.floor(p.z)))noise(f,p);
+  const quiet=!up&&(UI.keys.shift||moved<.03);m.quiet=quiet?(m.quiet||0)+STEP:0;if(m.quiet>=40){m.quiet=0;if(m.n>0)m.n--}}
+
+// ---- UI ------------------------------------------------------------------------------
+const $=id=>document.getElementById(id);
+const cv=$('cv'),ctx=cv.getContext('2d'),wrap=$('wrap');
+const UI={debug:false,keys:{},logs:[],log(age,text,cls){this.logs.push({age,text,cls});if(this.logs.length>120)this.logs.shift();this.logDirty=true}};
+const st={boss:0,pat:null,phase:1,awakened:false,echo:false,count:1,playing:true,speed:1,loop:true,
+  home:{boss:{x:CX,z:CZ},players:[{x:10.5,z:15.5},{x:6.5,z:7.5},{x:15,z:8.5}]}};
+try{const s=JSON.parse(localStorage.getItem('mcutil-boss-viewer')||'{}');if(s.boss!=null)Object.assign(st,{boss:s.boss,count:s.count||1})}catch(e){}
+const save=()=>{if(EMBED)return;try{localStorage.setItem('mcutil-boss-viewer',JSON.stringify({boss:st.boss,count:st.count}))}catch(e){}};
+let F=null,acc=0,last=performance.now(),waitEnd=0;
+
+function newFight(){UI.logs=[];UI.logDirty=true;const def=BOSSES[st.boss];
+  F=new Fight(def,{awakened:st.awakened,echo:st.echo,phase:st.phase,boss:st.home.boss,players:st.home.players.slice(0,st.count)});return F}
+function allEntries(){const f=F,def=BOSSES[st.boss],out=f.list.map(p=>({kind:'pat',p}));
+  for(const s of def.specials||[])out.push({kind:'sp',s});
+  for(let n=2;n<=f.phases;n++)out.push({kind:'ph',n});return out}
+function start(lists=true){const f=newFight(),e=st.pat;waitEnd=0;if(!e)return;
+  if(e.kind==='pat'){const p=f.list.find(q=>q.id===e.id);if(p)f.play(p)}
+  else if(e.kind==='sp'){const s=(BOSSES[st.boss].specials||[]).find(q=>q.id===e.id);s&&s.run(f)}
+  else if(e.kind==='ph'){f.beginPhase(Math.min(e.n,f.phases))}
+  if(lists)renderLists()}
+function minPhaseOf(e){if(e.kind==='pat'){const p=F.list.find(q=>q.id===e.id);return p?p.minP:1}if(e.kind==='ph')return e.n-1;if(e.id==='fangline')return 2;if(e.id==='marks')return 2;if(e.id==='wards')return 3;return 1}
+
+function renderBosses(){const groups=ZONES.map((z,i)=>({z,i,b:BOSSES.map((b,j)=>({b,j})).filter(x=>x.b.zone===i)}));
+  $('bosses').innerHTML=groups.map(g=>`<div class="zone"><b style="background:${g.z.col}">${g.z.name}</b>${g.b.map(x=>`<button class="boss" data-b="${x.j}" aria-pressed="${x.j===st.boss}">${x.b.name}<small>${g.z.d} · 체력 ${x.b.hp}</small></button>`).join('')}</div>`).join('')}
+function renderBoss(){const b=BOSSES[st.boss],z=ZONES[b.zone];
+  $('bossCard').innerHTML=`<h2>${b.name}</h2><div class="meta"><span style="color:${z.col}">${z.name} ${z.d}</span><span>기본 체력 ${b.hp}</span><span>공격력 ${z.atk}</span><span>예고 ${z.tele}틱(${sec(z.tele)})</span><span>페이즈 ${z.phases}${st.awakened?'+각성':''}</span></div><p>${b.about}</p>`}
+function renderLists(){const f=F,ph=f.phases;
+  $('phases').innerHTML=Array.from({length:ph},(_,i)=>`<button class="chip" data-ph="${i+1}" aria-pressed="${st.phase===i+1}">${st.awakened&&i+1===ph?'각성':i+1}</button>`).join('');
+  $('pcount').innerHTML=[1,2,3].map(n=>`<button class="chip" data-pc="${n}" aria-pressed="${st.count===n}">${n}명</button>`).join('');
+  const es=allEntries(),sel=st.pat||{};
+  const row=(key,dot,nm,tag,locked,pressed)=>`<button class="pat${locked?' locked':''}" data-e="${key}" aria-pressed="${pressed}"><span class="dot" style="background:${dot}"></span><span class="nm">${nm}</span><span class="tag">${tag}</span></button>`;
+  const pats=es.filter(e=>e.kind==='pat').map(({p})=>row('pat:'+p.id,p.glw||'#666',p.name,(p.minP>1?p.minP+'페이즈~':'')+(p.isUrgent?' 반응':'')+(p.isBig?' 대형':''),p.minP>st.phase||p.maxP<st.phase,sel.kind==='pat'&&sel.id===p.id)).join('');
+  const sps=es.filter(e=>e.kind==='sp').map(({s})=>row('sp:'+s.id,'#2fd0c8',s.name,'특수',false,sel.kind==='sp'&&sel.id===s.id)).join('');
+  const phs=es.filter(e=>e.kind==='ph').map(({n})=>row('ph:'+n,'#e8e8e8',(st.awakened&&n===ph?'각성 페이즈':n+' 페이즈')+' 전환','소환·변화',false,sel.kind==='ph'&&sel.n===n)).join('');
+  $('pats').innerHTML=`<h3>패턴</h3>${pats}${sps?'<h3>특수 행동</h3>'+sps:''}<h3>페이즈 전환</h3>${phs}`;
+  renderInfo()}
+function renderInfo(){const e=st.pat,f=F;if(!e){$('info').innerHTML='';return}
+  if(e.kind==='pat'){const p=f.list.find(q=>q.id===e.id);if(!p)return;const tele=p.tele>=0?p.tele:f.telegraph,reps=p.reps();
+    const facts=[['예고',`${tele}틱 (${sec(tele)})${p.tele>=0?' 고정':' 구간 기본'}`],reps>1?['반복',`${reps}번${p.rtele>=0?`, 다음 예고 ${p.rtele}틱`:''}`]:null,p.act?['지속',`${p.act}틱`]:null,['회복',`${p.rec}틱`],['재사용',`${p.cd}틱 (${sec(p.cd)})`],
+      ['가중치',p.isUrgent?'반응 패턴(조건이 맞으면 먼저)':String(p.wt)],['페이즈',p.maxP<99?`${p.minP}~${p.maxP}`:p.minP>1?`${p.minP}부터`:'전부'],p.glw?['발광',GLOWNAME[p.glw]]:null,p.cond?['조건',p.cond]:null,p.snd?['소리',p.snd]:null,p.frz?null:['이동','예고 중에도 움직임']].filter(Boolean);
+    $('info').innerHTML=`<h2>${p.name}</h2><div class="meta"><span>id ${p.id}</span>${p.isBig?'<span style="color:#ff8a8a">대형 · 액션바에 이름</span>':''}</div><p>${p.descText}</p>${p.dmgText?`<div class="dmg">피해: ${p.dmgText} · 공격력 ${f.attack()} 기준 1.0 = ${f.attack()}</div>`:''}<dl class="facts">${facts.map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl><div class="note">뷰어에서는 조건과 관계없이 바로 쓰고, 항상 P1을 노려요.</div>`}
+  else if(e.kind==='sp'){const s=BOSSES[st.boss].specials.find(q=>q.id===e.id);$('info').innerHTML=`<h2>${s.name}</h2><p>${s.desc}</p>`}
+  else{$('info').innerHTML=`<h2>${st.awakened&&e.n===f.phases?'각성 페이즈':e.n+' 페이즈'} 전환</h2><p>2초 동안 무적·정지. 7블록 안의 플레이어를 밀어내고, 하얀 고리와 폭발 파티클, 엘더 가디언 저주 소리. ${st.awakened&&e.n===f.phases?'각성 페이즈에는 몸이 1.2배로 커지고 화면이 어두워져요. ':''}그 뒤 보스별 변화가 일어나요.</p>`}}
+
+function select(key){const [k,v]=key.split(':');st.pat=k==='ph'?{kind:'ph',n:+v}:{kind:k,id:v};const need=minPhaseOf(st.pat);
+  if(st.pat.kind==='pat'){const p=F.list.find(q=>q.id===v);if(p&&(st.phase<p.minP||st.phase>p.maxP))st.phase=p.minP}
+  else if(st.pat.kind==='ph')st.phase=need;
+  else if(st.phase<need)st.phase=need;
+  if(st.pat.kind==='sp'&&v==='fangline'&&!st.awakened){st.awakened=true;$('awak').checked=true;renderBoss()}
+  st.playing=true;$('play').textContent='일시정지';start()}
+function pickBoss(i){st.boss=i;st.phase=1;st.home.boss={x:CX,z:CZ};save();renderBosses();renderBoss();newFight();const p=F.list.find(q=>q.minP===1&&!q.isUrgent)||F.list[0];select('pat:'+p.id)}
+
+$('bosses').addEventListener('click',e=>{const b=e.target.closest('.boss');if(b)pickBoss(+b.dataset.b)});
+$('pats').addEventListener('click',e=>{const b=e.target.closest('.pat');if(b)select(b.dataset.e)});
+$('phases').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;st.phase=+b.dataset.ph;if(st.pat&&st.pat.kind==='pat'){const p=F.list.find(q=>q.id===st.pat.id);if(p&&(p.minP>st.phase||p.maxP<st.phase)){const alt=F.list.find(q=>q.minP<=st.phase&&q.maxP>=st.phase);if(alt)st.pat={kind:'pat',id:alt.id}}}start()});
+$('pcount').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;st.count=+b.dataset.pc;save();start()});
+$('awak').addEventListener('change',e=>{st.awakened=e.target.checked;newFight();if(st.phase>F.phases)st.phase=F.phases;renderBoss();start()});
+$('echo').addEventListener('change',e=>{st.echo=e.target.checked;start()});
+$('play').addEventListener('click',()=>{st.playing=!st.playing;$('play').textContent=st.playing?'일시정지':'재생';if(st.playing&&F.finished()&&waitEnd)start()});
+$('restart').addEventListener('click',()=>{st.playing=true;$('play').textContent='일시정지';start()});
+$('stepb').addEventListener('click',()=>{st.playing=false;$('play').textContent='재생';F.tick();acc=0});
+$('speed').addEventListener('change',e=>st.speed=+e.target.value);
+$('loop').addEventListener('change',e=>st.loop=e.target.checked);
+$('debug').addEventListener('change',e=>UI.debug=e.target.checked);
+$('reset').addEventListener('click',()=>{st.home={boss:{x:CX,z:CZ},players:[{x:10.5,z:15.5},{x:6.5,z:7.5},{x:15,z:8.5}]};start()});
+
+// keyboard for P1
+const KEYMAP={KeyW:'up',ArrowUp:'up',KeyS:'down',ArrowDown:'down',KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right',Space:'jump',ShiftLeft:'shift',ShiftRight:'shift'};
+wrap.addEventListener('keydown',e=>{const k=KEYMAP[e.code];if(!k)return;e.preventDefault();UI.keys[k]=true});
+wrap.addEventListener('keyup',e=>{const k=KEYMAP[e.code];if(k)UI.keys[k]=false});
+wrap.addEventListener('blur',()=>UI.keys={});
+function control(){const p=F.players[0];if(!p)return;const k=UI.keys;let dx=(k.right?1:0)-(k.left?1:0),dz=(k.down?1:0)-(k.up?1:0);
+  if(dx||dz){const l=Math.hypot(dx,dz);let sp=k.shift?.065:.216;const sl=p.fx2['구속'];if(sl&&sl.until>F.tk)sp*=Math.max(0,1-.15*(sl.lvl+1));
+    p.x+=dx/l*sp;p.z+=dz/l*sp;p.fx=dx/l;p.fz=dz/l}
+  if(k.jump&&p.y<=0&&p.vy<=0){p.vy=.42;if(F.def.id==='deep_warden'&&F.marking){}}}
+
+// pointer: drag entities, hit wards
+let drag=null;
+function toWorld(e){const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)/view.S,y=(e.clientY-r.top)/view.S-view.top;return{x,z:y}}
+cv.addEventListener('pointerdown',e=>{wrap.focus();const w=toWorld(e);let best=null,bd=.9;
+  if(F.wards)for(const wd of F.wards)if(wd.alive&&fdist(wd,w)<.8){wd.hits++;F.sound('block.sculk_shrieker.hit');F.particle('BLOCK',at(wd,.5),12,.3,.3,.3,0,{col:BLOCKCOL.shrieker});
+    if(wd.hits>=3){F.discard(wd);F.wards=F.wards.filter(q=>q!==wd);F.sound('block.sculk_shrieker.break',.8);if(!F.wards.length)F.actionBar('비명체 결계가 사라졌어요!','#55ff55')}return}
+  for(const [obj,i] of [[F.boss,-1],...F.players.map((p,i)=>[p,i])]){const d=fdist(obj,w);if(d<bd){bd=d;best={obj,i}}}
+  if(best){drag=best;cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing'}});
+cv.addEventListener('pointermove',e=>{if(!drag)return;const w=toWorld(e),o=drag.obj;o.x=o.px=clampN(w.x,1.3,19.7);o.z=o.pz=clampN(w.z,1.3,19.7);
+  if(drag.i<0)st.home.boss={x:o.x,z:o.z};else st.home.players[drag.i]={x:o.x,z:o.z}});
+const endDrag=()=>{drag=null;cv.style.cursor='grab'};cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
+
+// ---- drawing ---------------------------------------------------------------------------
+const view={S:30,top:2.2};
+const floorTex=document.createElement('canvas');
+function buildFloor(){const S=view.S,c=floorTex;c.width=Math.ceil(21*S);c.height=Math.ceil(21*S);const g=c.getContext('2d');
+  let seed=7;const r=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  for(let x=0;x<21;x++)for(let z=0;z<21;z++){const wall=x===0||z===0||x===20||z===20;const v=wall?38+r()*10:46+r()*14;
+    g.fillStyle=wall?`rgb(${v},${v},${v+6})`:`rgb(${v},${v+1},${v+7})`;g.fillRect(x*S,z*S,S+.5,S+.5);
+    if(!wall){g.fillStyle='rgba(0,0,0,.18)';for(let i=0;i<3;i++)g.fillRect((x+r()*.8)*S,(z+r()*.8)*S,S*.18,S*.12)}
+    else{g.fillStyle='rgba(255,255,255,.05)';g.fillRect(x*S,z*S,S,S*.12)}}
+  g.strokeStyle='rgba(0,0,0,.25)';g.lineWidth=1;for(let i=1;i<=20;i++){g.beginPath();g.moveTo(i*S,S);g.lineTo(i*S,20*S);g.stroke();g.beginPath();g.moveTo(S,i*S);g.lineTo(20*S,i*S);g.stroke()}}
+function resize(){const w=wrap.clientWidth,S=w/21,dpr=window.devicePixelRatio||1;view.S=S;cv.width=Math.round(w*dpr);cv.height=Math.round((21+view.top)*S*dpr);cv.style.height=(21+view.top)*S+'px';ctx.setTransform(dpr,0,0,dpr,0,0);buildFloor()}
+const ro=new ResizeObserver(resize);ro.observe(wrap);
+const P=(x,z,y=0)=>[x*view.S,(z+view.top-y*.6)*view.S];
+const lerp=(a,b,k)=>a+(b-a)*k;
+function poly(pts,fill,stroke,lw=2){ctx.beginPath();pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw;ctx.stroke()}}
+function drawPlate(p,a){const f=F,s=f.shapeNow(p,a),k=f.posK(p,a),x=lerp(p.ox,p.x,k),z=lerp(p.oz,p.z,k);let pts;
+  if(s.t==='flat'){const c=Math.cos(s.r),n=Math.sin(s.r),hx=s.sx/2,hz=s.sz/2;pts=[[-hx,-hz],[hx,-hz],[hx,hz],[-hx,hz]].map(([u,v])=>P(x+u*c-v*n,z+u*n+v*c))}
+  else{const nx=-s.dz,nz=s.dx,h=s.w/2;pts=[P(x+nx*h,z+nz*h),P(x-nx*h,z-nz*h),P(x-nx*h+s.dx*s.len,z-nz*h+s.dz*s.len),P(x+nx*h+s.dx*s.len,z+nz*h+s.dz*s.len)]}
+  poly(pts,MAT[p.mat]||p.mat,p.glow,1.6)}
+function drawToken(e,a,isBoss){const m=MOBS[e.kind],sc=(e.scale||1)*(e.scaleMul||1),x=lerp(e.px,e.x,a),z=lerp(e.pz,e.z,a),y=lerp(e.py,e.y,a),S=view.S;
+  const side=Math.max(.5,m.w*sc),h=m.h*sc;
+  const [sx,sy]=P(x,z,0);ctx.fillStyle='rgba(0,0,0,.35)';ctx.beginPath();ctx.ellipse(sx,sy,side*S*.62,side*S*.42,0,0,Math.PI*2);ctx.fill();
+  const [bx,by]=P(x,z,y+Math.min(h,1.2)*.5);const ang=Math.atan2(e.fz,e.fx);
+  ctx.save();ctx.translate(bx,by);
+  if(e.kind==='blaze'){for(let i=0;i<4;i++){const t=F.tk*.12+i*Math.PI/2;ctx.fillStyle='#ff9d1a';ctx.fillRect(Math.cos(t)*side*S*.85-3,Math.sin(t)*side*S*.6-3,6,6)}}
+  if(e.kind==='breeze'){ctx.strokeStyle='rgba(220,235,255,.7)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,side*S*.35,side*S*.7,F.tk*.2,F.tk*.2+4);ctx.stroke()}
+  ctx.rotate(ang-Math.PI/2);const hs=side*S/2;
+  if(e.glow){ctx.strokeStyle=e.glow;ctx.lineWidth=3;ctx.strokeRect(-hs-3,-hs-3,hs*2+6,hs*2+6)}
+  ctx.fillStyle=m.col;ctx.fillRect(-hs,-hs,hs*2,hs*2);ctx.fillStyle=m.col2;
+  if(m.cube){ctx.globalAlpha=.6;ctx.fillRect(-hs*.55,-hs*.55,hs*1.1,hs*1.1);ctx.globalAlpha=1}else ctx.fillRect(-hs*.6,-hs*.6,hs*1.2,hs*.55);
+  ctx.fillStyle=m.eye;ctx.fillRect(-hs*.55,hs*.55,hs*.35,hs*.3);ctx.fillRect(hs*.2,hs*.55,hs*.35,hs*.3);
+  if(e.kind==='warden'){ctx.fillStyle='#2fd6d6';ctx.fillRect(-hs-4,-hs*.2,4,hs*.8);ctx.fillRect(hs,-hs*.2,4,hs*.8)}
+  if(e.kind==='ravager'){ctx.fillStyle='#d8cdb8';ctx.fillRect(-hs*.9,hs*.7,hs*.3,hs*.5);ctx.fillRect(hs*.6,hs*.7,hs*.3,hs*.5)}
+  ctx.strokeStyle='rgba(0,0,0,.5)';ctx.lineWidth=1;ctx.strokeRect(-hs,-hs,hs*2,hs*2);
+  ctx.restore();
+  if(e.isPlayer){ctx.font='600 12px "Pretendard Variable",Pretendard,sans-serif';ctx.textAlign='center';ctx.fillStyle=e===F.players[0]?'#f2c230':'#dfe3ea';ctx.fillText(e.name,bx,by-hs-6);
+    const fx=Object.entries(e.fx2).filter(([,v])=>v.until>F.tk).map(([k])=>k);if(fx.length){ctx.font='12px "Pretendard Variable",Pretendard,sans-serif';ctx.fillStyle='#b6f';ctx.fillText(fx.join(' '),bx,by+hs+14)}
+    if(F.tk-(e.hurtT||-99)<6){ctx.fillStyle='rgba(255,40,40,.45)';ctx.fillRect(bx-hs,by-hs,hs*2,hs*2)}}
+  else if(isBoss||e.isSummon){ctx.font=(isBoss?'600 13px':'12px')+' "Pretendard Variable",Pretendard,sans-serif';ctx.textAlign='center';ctx.fillStyle=isBoss?'#ff6b6b':'#d9a0a0';ctx.fillText(e.name,bx,by-hs-8)}
+  if(isBoss&&F.drinking){ctx.fillStyle='#a050d0';ctx.fillRect(bx+hs,by-hs-10,7,10)}
+  if(e.drink){ctx.fillStyle='#a050d0';ctx.fillRect(bx+hs,by-hs-10,7,10)}
+  return[bx,by]}
+function drawProp(p,a){const S=view.S;
+  switch(p.type){
+    case 'mushroom':{const[x,y]=P(p.x,p.z,.3);ctx.fillStyle='#8a5a3a';ctx.beginPath();ctx.arc(x,y,S*.3,0,Math.PI*2);ctx.fill();ctx.fillStyle='#e8d6b0';ctx.fillRect(x-2,y,4,S*.25);break}
+    case 'potion':{const[x,y]=P(p.x,p.z,p.y||2.6);ctx.fillStyle=p.col;ctx.beginPath();ctx.arc(x,y,S*.2,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=1;ctx.stroke();ctx.fillStyle='#ddd';ctx.fillRect(x-2,y-S*.32,4,S*.14);break}
+    case 'sword':{const[x,y]=P(p.x,p.z,1.2),l=S*.7;ctx.strokeStyle=C.SHADOW;ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(x-p.dx*l,y-p.dz*l);ctx.lineTo(x+p.dx*l,y+p.dz*l);ctx.stroke();
+      ctx.strokeStyle='#4a3f52';ctx.lineWidth=3;ctx.stroke();ctx.strokeStyle='#8f80a0';ctx.lineWidth=1;ctx.stroke();break}
+    case 'shard':{const[x,y]=P(p.x,p.z,1.1),r=S*.45;poly([[x,y-r],[x+r*.5,y],[x,y+r],[x-r*.5,y]],'#0d6f73','#20b8b8',2);break}
+    case 'log':{box(p.x,p.z,1,1,'#e2ddd4','#bdb4a6');break}
+    case 'heart':{box(p.x,p.z,1,1,'#e2ddd4','#bdb4a6');box(p.x,p.z,.9,.9,'#9a5a34','#6e3e22',1,C.HEART);const[x,y]=P(p.x,p.z,1.9);ctx.fillStyle='#ffb040';ctx.fillRect(x-3,y-3,6,6);break}
+    case 'shrieker':{box(p.x,p.z,1,1,'#2f4a4c','#1d3133');const[x,y]=P(p.x,p.z,1);ctx.strokeStyle=C.TEAL;ctx.lineWidth=2;ctx.strokeRect(x-S*.5,y-S*.5,S,S);ctx.fillStyle='#e9e3c8';ctx.fillRect(x-S*.3,y-S*.3,S*.6,S*.6);
+      if(p.hits){ctx.fillStyle='#fff';ctx.font='12px sans-serif';ctx.textAlign='center';ctx.fillText(p.hits+'/3',x,y-S*.7)}break}
+    case 'column':{const el=F.tk-p.t0,h=el<2?.1:el<6?.1+(el-2)/4*2.9:el<18?3:el<24?3-(el-18)/6*2.9:.1;box(p.x,p.z,1.8,h,'#0f3a45','#0a2730',0,C.TEAL);break}
+    case 'shield':{const b=F.boss,f={x:b.fx,z:b.fz},s={x:-f.z,z:f.x},c=off(b,f,.97*F.boss.scale/1.3);
+      const pts=[P(c.x+s.x*.9,c.z+s.z*.9,.2),P(c.x-s.x*.9,c.z-s.z*.9,.2),P(c.x-s.x*.9,c.z-s.z*.9,2.3),P(c.x+s.x*.9,c.z+s.z*.9,2.3)];poly(pts,'#e8b923','#ffee55',2);
+      if(UI.debug){ctx.fillStyle='rgba(255,238,85,.12)';const[x,y]=P(b.x,b.z);const a0=Math.atan2(f.z,f.x);ctx.beginPath();ctx.moveTo(x,y);ctx.arc(x,y,S*3,a0-70*DEG,a0+70*DEG);ctx.fill()}break}
+    case 'fangs':{const el=F.tk-p.born,k=el<5?el/5:el<14?1:Math.max(0,1-(el-14)/8),[x,y]=P(p.x,p.z,0),w=S*.32,h=S*.9*k;
+      ctx.fillStyle='#d8d2bd';ctx.beginPath();ctx.moveTo(x-w,y);ctx.lineTo(x-w*.2,y-h);ctx.lineTo(x-w*.1,y);ctx.fill();ctx.beginPath();ctx.moveTo(x+w,y);ctx.lineTo(x+w*.2,y-h);ctx.lineTo(x+w*.1,y);ctx.fill();
+      ctx.fillStyle='#555044';ctx.fillRect(x-w,y-2,w*2,3);break}}}
+function box(x,z,w,h,top,side,y0=0,glow){const hw=w/2,t=y0+h,a=P(x-hw,z+hw,y0),b=P(x+hw,z+hw,y0),c=P(x+hw,z+hw,t),d=P(x-hw,z+hw,t);poly([a,b,c,d],side,glow||null,1.5);
+  poly([P(x-hw,z-hw,t),P(x+hw,z-hw,t),P(x+hw,z+hw,t),P(x-hw,z+hw,t)],top,glow||'rgba(0,0,0,.3)',glow?1.5:1)}
+function drawParticle(q){const[x,y]=P(q.x,q.z,q.y),S=view.S,k=q.life/q.max,s=Math.max(1.5,q.size*S);ctx.globalAlpha=Math.min(1,k*1.6);
+  if(q.kind==='puff'){ctx.fillStyle=q.col;ctx.beginPath();ctx.arc(x,y,s*(1.3-k*.6),0,Math.PI*2);ctx.globalAlpha=k*.6;ctx.fill()}
+  else if(q.kind==='sweep'){ctx.strokeStyle=q.col;ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,s*.6,-2.4+(1-k)*2,-.6+(1-k)*2);ctx.stroke()}
+  else if(q.kind==='sonic'){ctx.strokeStyle=q.col;ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(x,y,s*(.3+(1-k)*.6),s*(.5+(1-k)*.8),0,0,Math.PI*2);ctx.stroke()}
+  else if(q.kind==='gust'){ctx.strokeStyle=q.col;ctx.lineWidth=2;for(let i=0;i<3;i++){ctx.beginPath();ctx.arc(x,y,s*(.3+(1-k)*.7)*(1-i*.25),i*2+F.tk*.3,i*2+F.tk*.3+3.5);ctx.stroke()}}
+  else if(q.kind==='heart'){ctx.fillStyle=q.col;ctx.font=`${Math.round(s*2)}px sans-serif`;ctx.textAlign='center';ctx.fillText('♥',x,y)}
+  else{ctx.fillStyle=q.col;ctx.fillRect(x-s/2,y-s/2,s,s)}ctx.globalAlpha=1}
+function drawDebug(d){ctx.save();ctx.setLineDash([5,4]);ctx.strokeStyle='rgba(255,255,255,'+(d.life/14)+')';ctx.lineWidth=1.5;const S=view.S;
+  if(d.t==='circle'){const[x,y]=P(d.x,d.z);ctx.beginPath();ctx.arc(x,y,d.r*S,0,Math.PI*2);ctx.stroke()}
+  else if(d.t==='strip'){const nx=-d.dz,nz=d.dx,h=d.w/2,s=-h,e=d.len+h;poly([P(d.x+nx*h+d.dx*s,d.z+nz*h+d.dz*s),P(d.x-nx*h+d.dx*s,d.z-nz*h+d.dz*s),P(d.x-nx*h+d.dx*e,d.z-nz*h+d.dz*e),P(d.x+nx*h+d.dx*e,d.z+nz*h+d.dz*e)],null,ctx.strokeStyle,1.5)}
+  else if(d.t==='fan'){const[x,y]=P(d.x,d.z),a0=Math.atan2(d.dz,d.dx);ctx.beginPath();ctx.moveTo(x,y);ctx.arc(x,y,d.r*S,a0-d.half,a0+d.half);ctx.closePath();ctx.stroke()}
+  else if(d.t==='rect'){const[x,y]=P(d.x-d.hx,d.z-d.hz);ctx.strokeRect(x,y,d.hx*2*S,d.hz*2*S)}ctx.restore()}
+function draw(a){const f=F,S=view.S,W=21*S,H=(21+view.top)*S;if(!f)return;
+  ctx.fillStyle='#0b0c10';ctx.fillRect(0,0,W,H);ctx.drawImage(floorTex,0,view.top*S,W,W);
+  for(const b of f.blocks.values()){const[x,y]=P(b.x,b.z);ctx.fillStyle=b.mat==='blue_ice'?'rgba(116,168,245,.9)':'#0b3a44';ctx.fillRect(x,y,S+.5,S+.5);
+    if(b.mat==='sculk'){ctx.fillStyle='#2bd3d3';ctx.fillRect(x+S*.3,y+S*.4,2,2);ctx.fillRect(x+S*.7,y+S*.2,2,2)}else{ctx.fillStyle='rgba(255,255,255,.35)';ctx.fillRect(x+S*.15,y+S*.15,S*.3,2)}}
+  for(const p of f.plates)drawPlate(p,a);
+  for(const d of f.debugs)drawDebug(d);
+  const low=f.props.filter(p=>['log','heart','shrieker','mushroom','column','fangs'].includes(p.type));
+  const ents=[{e:f.boss,b:1},...f.summons.map(e=>({e})),...f.players.map(e=>({e}))];if(f.rider&&!f.rider.mounted)ents.push({e:f.rider});
+  const items=[...low.map(p=>({z:p.z,draw:()=>drawProp(p,a)})),...ents.map(o=>({z:o.e.z,draw:()=>{drawToken(o.e,a,o.b);if(o.b&&f.rider&&f.rider.mounted){const r=f.rider;r.px=r.x;r.pz=r.z;drawToken(Object.assign({},r,{py:r.y,y:f.boss.y+1.4,px:lerp(f.boss.px,f.boss.x,a),pz:lerp(f.boss.pz,f.boss.z,a),x:lerp(f.boss.px,f.boss.x,a),z:lerp(f.boss.pz,f.boss.z,a)}),1,false)}}}))];
+  items.sort((p,q)=>p.z-q.z).forEach(i=>i.draw());
+  for(const p of f.props)if(!low.includes(p))drawProp(p,a);
+  for(const p of f.projs){const x=lerp(p.px,p.x,a),z=lerp(p.pz,p.z,a),y=lerp(p.py,p.y,a),[sx,sy]=P(x,z,y),[gx,gy]=P(x,z,0);
+    ctx.fillStyle='rgba(0,0,0,.3)';ctx.beginPath();ctx.ellipse(gx,gy,4,2.5,0,0,Math.PI*2);ctx.fill();
+    if(p.type==='arrow'){const l=Math.hypot(p.vx,p.vz)||1,dx=p.vx/l,dz=p.vz/l;ctx.strokeStyle='#e8dcc0';ctx.lineWidth=2.5;ctx.beginPath();ctx.moveTo(sx-dx*S*.5,sy-dz*S*.5);ctx.lineTo(sx+dx*S*.3,sy+dz*S*.3);ctx.stroke()}
+    else{const col={wind:'#dfefff',fireball:'#ff8a1a',skull:'#2a2a33',potion:p.col}[p.type]||'#fff';ctx.fillStyle=col;ctx.beginPath();ctx.arc(sx,sy,S*(p.type==='skull'?.24:.18),0,Math.PI*2);ctx.fill();ctx.strokeStyle='rgba(255,255,255,.6)';ctx.lineWidth=1;ctx.stroke()}}
+  for(const q of f.parts)drawParticle(q);
+  ctx.textAlign='center';for(const t of f.floats){const[x,y]=P(t.x,t.z,t.y);ctx.globalAlpha=Math.min(1,t.life/10);ctx.font='700 15px "Pretendard Variable",Pretendard,sans-serif';ctx.lineWidth=3;ctx.strokeStyle='#000';ctx.strokeText(t.text,x,y);ctx.fillStyle=t.col;ctx.fillText(t.text,x,y)}ctx.globalAlpha=1;
+  if(f.dark>0){ctx.fillStyle=`rgba(0,0,0,${.55*Math.min(1,f.dark/20)})`;ctx.fillRect(0,0,W,H)}
+  if(f.darken){const g=ctx.createRadialGradient(W/2,H/2,W*.3,W/2,H/2,W*.75);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.45)');ctx.fillStyle=g;ctx.fillRect(0,0,W,H)}
+  // boss bar
+  const z=f.zone,bw=Math.min(W*.6,360),bx=(W-bw)/2;ctx.font='600 13px "Pretendard Variable",Pretendard,sans-serif';ctx.fillStyle='#fff';ctx.textAlign='center';
+  const nm=(f.echo?'[메아리] ':'')+(f.awakened?'각성한 ':'')+f.def.name+(f.phase>1?(f.awakened&&f.lastPhase()?' · 각성 페이즈':' · '+f.phase+' 페이즈'):'');
+  ctx.fillText(nm,W/2,S*.75);const frac=1-(f.phase-1)/f.phases;ctx.fillStyle='rgba(255,255,255,.15)';ctx.fillRect(bx,S*.95,bw,5);ctx.fillStyle=z.col;ctx.fillRect(bx,S*.95,bw*frac,5);
+  if(f.actionText&&f.tk-f.actionText.t<60){ctx.globalAlpha=Math.min(1,(60-(f.tk-f.actionText.t))/15);ctx.font='600 15px "Pretendard Variable",Pretendard,sans-serif';ctx.lineWidth=3;ctx.strokeStyle='rgba(0,0,0,.8)';ctx.strokeText(f.actionText.text,W/2,H-S*1.6);ctx.fillStyle=f.actionText.col;ctx.fillText(f.actionText.text,W/2,H-S*1.6);ctx.globalAlpha=1}
+  if(f.titleText&&f.tk-f.titleText.t<40){ctx.font=`${Math.round(S*1.3)}px sans-serif`;ctx.lineWidth=4;ctx.strokeStyle='rgba(0,0,0,.7)';ctx.strokeText(f.titleText.text,W/2,H*.45);ctx.fillStyle=f.titleText.col;ctx.fillText(f.titleText.text,W/2,H*.45)}
+  const subs=f.subs.filter(s=>f.tk-s.t<40).slice(-4);ctx.font='12px "Pretendard Variable",Pretendard,sans-serif';ctx.textAlign='right';subs.forEach((s,i)=>{const y=H-S*.5-(subs.length-1-i)*16;ctx.fillStyle='rgba(0,0,0,.6)';const w=ctx.measureText(s.text).width+12;ctx.fillRect(W-8-w,y-12,w,16);ctx.fillStyle='#e8e8e8';ctx.fillText(s.text,W-14,y)});
+  if(f.marks&&f.marking){const p=f.players[0],[x,y]=P(p.x,p.z,2.6);for(let i=0;i<3;i++){ctx.fillStyle=i<(f.marks.n||0)?C.TEAL:'rgba(255,255,255,.25)';ctx.beginPath();ctx.arc(x-12+i*12,y,4,0,Math.PI*2);ctx.fill()}}}
+
+function renderStatus(){const f=F;$('clock').textContent=`${f.age}틱 · ${(f.age/20).toFixed(1)}초 · ${({IDLE:f.finished()?'끝':'대기',TELEGRAPH:'예고',ACTIVE:'발동',RECOVER:'회복',STUNNED:'기절',PHASE:'페이즈 전환'})[f.state]}`;
+  const segs=f.segs.filter(s=>s.s!=='IDLE'||s.end),total=Math.max(40,f.age-(segs[0]?.start||0));
+  $('tl').innerHTML=segs.map(s=>{const len=(s.end||f.age)-s.start;if(len<=0)return'';const nm={TELEGRAPH:'예고',ACTIVE:'발동',RECOVER:'회복',STUNNED:'기절',PHASE:'전환',IDLE:'대기'}[s.s];return`<span class="${s.s}" style="width:${len/total*100}%" title="${nm} ${len}틱">${nm} ${len}</span>`}).join('');
+  if(UI.logDirty){UI.logDirty=false;const el=$('log');el.innerHTML=UI.logs.map(l=>`<li class="${l.cls}"><b>${l.age}</b> ${l.text.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c])}</li>`).join('');el.scrollTop=el.scrollHeight}
+  const tot=f.players.map(p=>`${p.name} ${p.dmg.toFixed(1)}`).join(' · ');$('hint').textContent=tot&&f.players.some(p=>p.dmg>0)?'받은 피해 합계 '+tot:'끌어서 배치 · 방을 클릭한 뒤 WASD 이동, 스페이스 점프, Shift 웅크리기'}
+
+let lastStatus=0;
+function frame(now){const dt=Math.min(100,now-last);last=now;
+  if(st.playing&&F){acc+=dt*st.speed;let n=0;while(acc>=50&&n<10){acc-=50;n++;control();F.tick();
+    if(F.finished()){if(!waitEnd)waitEnd=F.tk+30;else if(F.tk>=waitEnd&&st.loop)start(false)}}}
+  draw(st.playing?Math.min(1,acc/50):1);
+  if(now-lastStatus>100){lastStatus=now;renderStatus()}
+  requestAnimationFrame(frame)}
+
+const WANT=BOSSES.findIndex(b=>b.id===QS.get('boss'));
+renderBosses();renderBoss();resize();pickBoss(WANT>=0?WANT:Math.min(st.boss,BOSSES.length-1));
+// The site's boss page sizes its frame to the viewer.
+if(EMBED&&parent!==window){const tell=()=>parent.postMessage({type:'boss-viewer-height',h:document.documentElement.scrollHeight},'*');new ResizeObserver(tell).observe(document.body);tell()}
+document.fonts&&document.fonts.ready.then(()=>draw(1));
+requestAnimationFrame(frame);
+window.__viewer={BOSSES,Fight,st,get F(){return F},start,select};
+}
+</script>
+</body>
+</html>

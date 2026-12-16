@@ -101,6 +101,25 @@ public final class Model {
         }
     }
 
+    /** A boss's record for one party size. */
+    public record SizeStat(int partySize, long fights, long kills, Long bestMs) {
+        public double killRate() {
+            return fights == 0 ? 0 : (double) kills / fights;
+        }
+    }
+
+    /** One fight against a boss, with the party of its entry. */
+    public record BossFight(long entryId, int depth, int run, int floor, boolean awakened, int partySize,
+                            String result, long startedAt, long durationMs, List<PlayerRef> party) {
+        public BossFight withParty(List<PlayerRef> party) {
+            return new BossFight(entryId, depth, run, floor, awakened, partySize, result, startedAt, durationMs, party);
+        }
+    }
+
+    public record BossDetail(BossStat stat, List<SizeStat> sizes, long awakenedFights, long awakenedKills,
+                             List<BossFight> fastest, List<BossFight> recent) {
+    }
+
     public record Profile(PlayerRef player, long entries, long returns, int bestDepth, int bestRuns,
                           long seals, long upperSeals, long downs, long bossKills, Long lastPlayed) {
         public double returnRate() {

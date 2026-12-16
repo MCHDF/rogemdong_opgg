@@ -147,6 +147,42 @@ public final class Stats {
         return out;
     }
 
+    /** Everything the boss page shows about one boss, or null for an unknown id. */
+    public BossDetail boss(String id) {
+        Names.Boss boss = Names.BOSSES.get(id);
+        if (boss == null) return null;
+        BossStat stat = bosses().stream().filter(b -> b.boss() == boss).findFirst().orElseThrow();
+        List<SizeStat> sizes = new ArrayList<>();
+        for (int size = 1; size <= 4; size++) {
+            int s = size;
+            SizeStat row = db.one("""
+                    SELECT COUNT(*) AS fights, COALESCE(SUM(result = 'kill'), 0) AS kills,
+                           MIN(CASE WHEN result = 'kill' THEN duration_ms END) AS best
+                    FROM boss_fights WHERE boss = ? AND party_size = ?""",
+                    rs -> new SizeStat(s, rs.getLong("fights"), rs.getLong("kills"),
+                            rs.getObject("best") == null ? null : rs.getLong("best")), id, size);
+            sizes.add(row);
+        }
+        long[] awakened = db.one("""
+                SELECT COUNT(*) AS fights, COALESCE(SUM(result = 'kill'), 0) AS kills
+                FROM boss_fights WHERE boss = ? AND awakened = 1""",
+                rs -> new long[]{rs.getLong("fights"), rs.getLong("kills")}, id);
+        return new BossDetail(stat, sizes, awakened[0], awakened[1],
+                bossFights("boss = ? AND result = 'kill' ORDER BY duration_ms, started_at", id),
+                bossFights("boss = ? ORDER BY started_at DESC", id));
+    }
+
+    private List<BossFight> bossFights(String where, String id) {
+        List<BossFight> rows = db.list("""
+                SELECT entry_id, depth, run, floor, awakened, party_size, result, started_at, duration_ms
+                FROM boss_fights WHERE %s LIMIT 6""".formatted(where),
+                rs -> new BossFight(rs.getLong("entry_id"), rs.getInt("depth"), rs.getInt("run"), rs.getInt("floor"),
+                        rs.getInt("awakened") != 0, rs.getInt("party_size"), rs.getString("result"),
+                        rs.getLong("started_at"), rs.getLong("duration_ms"), List.of()), id);
+        Map<Long, List<PlayerRef>> parties = partiesOf(rows.stream().map(BossFight::entryId).toList());
+        return rows.stream().map(f -> f.withParty(parties.getOrDefault(f.entryId(), List.of()))).toList();
+    }
+
     // ---- players ----
 
     public List<PlayerRow> players(String query) {
