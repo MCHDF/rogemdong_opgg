@@ -71,6 +71,12 @@ label.tg input{width:20px;height:20px;accent-color:var(--red)}
 .dmg{margin-top:10px;font-size:14px;color:#ffb0b0}
 .note{font-size:13px;color:var(--dim);margin-top:8px}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+[hidden]{display:none!important}
+.views{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+.views .chip{min-height:36px}
+.wrap .hud{position:absolute;left:0;top:0;width:100%;pointer-events:none}
+/* A security camera's screen: faint scan lines and a dark edge. */
+.wrap.cctv::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(180deg,rgba(255,255,255,.025) 0 1px,transparent 1px 3px),radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.45))}
 header a.back{margin-left:auto;font-size:14px;color:var(--dim);text-decoration:none}header a.back:hover{color:var(--gold)}
 .embed body{background:transparent}
 .embed header.band,.embed #bosses{display:none}
@@ -88,6 +94,10 @@ header a.back{margin-left:auto;font-size:14px;color:var(--dim);text-decoration:n
 <nav class="band bosses" id="bosses" aria-label="보스"></nav>
 <main class="band app">
   <section class="stage">
+    <div class="views">
+      <div class="row" id="views" role="group" aria-label="보기"><button class="chip" data-view="top" aria-pressed="true">위에서</button><button class="chip" data-view="cctv" aria-pressed="false">CCTV</button></div>
+      <div class="row" id="cams" role="group" aria-label="카메라" hidden><button class="chip" data-cam="0" aria-pressed="true">1</button><button class="chip" data-cam="1" aria-pressed="false">2</button><button class="chip" data-cam="2" aria-pressed="false">3</button><button class="chip" data-cam="3" aria-pressed="false">4</button><button class="chip" data-reset>시점 초기화</button></div>
+    </div>
     <div class="wrap" id="wrap" tabindex="0" aria-label="보스 방. 클릭 후 WASD로 P1 이동, 스페이스로 점프">
       <canvas id="cv"></canvas>
       <div class="hint" id="hint">끌어서 배치 · 방을 클릭한 뒤 WASD 이동, 스페이스 점프, Shift 웅크리기</div>
@@ -775,7 +785,7 @@ function listen(f,p){f.marks=f.marks||{};const m=f.marks,last=m.last;m.last={x:p
 
 // ---- UI ------------------------------------------------------------------------------
 const $=id=>document.getElementById(id);
-const cv=$('cv'),ctx=cv.getContext('2d'),wrap=$('wrap');
+const cv=$('cv'),wrap=$('wrap');let ctx=cv.getContext('2d');
 const UI={debug:false,keys:{},logs:[],log(age,text,cls){this.logs.push({age,text,cls});if(this.logs.length>120)this.logs.shift();this.logDirty=true}};
 const st={boss:0,pat:null,phase:1,awakened:false,echo:false,count:1,playing:true,speed:1,loop:true,
   home:{boss:{x:CX,z:CZ},players:[{x:10.5,z:15.5},{x:6.5,z:7.5},{x:15,z:8.5}]}};
@@ -845,16 +855,18 @@ wrap.addEventListener('keydown',e=>{const k=KEYMAP[e.code];if(!k)return;e.preven
 wrap.addEventListener('keyup',e=>{const k=KEYMAP[e.code];if(k)UI.keys[k]=false});
 wrap.addEventListener('blur',()=>UI.keys={});
 function control(){const p=F.players[0];if(!p)return;const k=UI.keys;let dx=(k.right?1:0)-(k.left?1:0),dz=(k.down?1:0)-(k.up?1:0);
+  if(V3.mode==='cctv'&&(dx||dz)){const {fx,fz}=camAxes(),ix=dx,iz=dz;dx=-fz*ix-fx*iz;dz=fx*ix-fz*iz}
   if(dx||dz){const l=Math.hypot(dx,dz);let sp=k.shift?.065:.216;const sl=p.fx2['구속'];if(sl&&sl.until>F.tk)sp*=Math.max(0,1-.15*(sl.lvl+1));
     p.x+=dx/l*sp;p.z+=dz/l*sp;p.fx=dx/l;p.fz=dz/l}
   if(k.jump&&p.y<=0&&p.vy<=0){p.vy=.42;if(F.def.id==='deep_warden'&&F.marking){}}}
 
 // pointer: drag entities, hit wards
+function hitWard(wd){wd.hits++;F.sound('block.sculk_shrieker.hit');F.particle('BLOCK',at(wd,.5),12,.3,.3,.3,0,{col:BLOCKCOL.shrieker});
+    if(wd.hits>=3){F.discard(wd);F.wards=F.wards.filter(q=>q!==wd);F.sound('block.sculk_shrieker.break',.8);if(!F.wards.length)F.actionBar('비명체 결계가 사라졌어요!','#55ff55')}}
 let drag=null;
 function toWorld(e){const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)/view.S,y=(e.clientY-r.top)/view.S-view.top;return{x,z:y}}
 cv.addEventListener('pointerdown',e=>{wrap.focus();const w=toWorld(e);let best=null,bd=.9;
-  if(F.wards)for(const wd of F.wards)if(wd.alive&&fdist(wd,w)<.8){wd.hits++;F.sound('block.sculk_shrieker.hit');F.particle('BLOCK',at(wd,.5),12,.3,.3,.3,0,{col:BLOCKCOL.shrieker});
-    if(wd.hits>=3){F.discard(wd);F.wards=F.wards.filter(q=>q!==wd);F.sound('block.sculk_shrieker.break',.8);if(!F.wards.length)F.actionBar('비명체 결계가 사라졌어요!','#55ff55')}return}
+  if(F.wards)for(const wd of F.wards)if(wd.alive&&fdist(wd,w)<.8){hitWard(wd);return}
   for(const [obj,i] of [[F.boss,-1],...F.players.map((p,i)=>[p,i])]){const d=fdist(obj,w);if(d<bd){bd=d;best={obj,i}}}
   if(best){drag=best;cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing'}});
 cv.addEventListener('pointermove',e=>{if(!drag)return;const w=toWorld(e),o=drag.obj;o.x=o.px=clampN(w.x,1.3,19.7);o.z=o.pz=clampN(w.z,1.3,19.7);
@@ -871,7 +883,7 @@ function buildFloor(){const S=view.S,c=floorTex;c.width=Math.ceil(21*S);c.height
     if(!wall){g.fillStyle='rgba(0,0,0,.18)';for(let i=0;i<3;i++)g.fillRect((x+r()*.8)*S,(z+r()*.8)*S,S*.18,S*.12)}
     else{g.fillStyle='rgba(255,255,255,.05)';g.fillRect(x*S,z*S,S,S*.12)}}
   g.strokeStyle='rgba(0,0,0,.25)';g.lineWidth=1;for(let i=1;i<=20;i++){g.beginPath();g.moveTo(i*S,S);g.lineTo(i*S,20*S);g.stroke();g.beginPath();g.moveTo(S,i*S);g.lineTo(20*S,i*S);g.stroke()}}
-function resize(){const w=wrap.clientWidth,S=w/21,dpr=window.devicePixelRatio||1;view.S=S;cv.width=Math.round(w*dpr);cv.height=Math.round((21+view.top)*S*dpr);cv.style.height=(21+view.top)*S+'px';ctx.setTransform(dpr,0,0,dpr,0,0);buildFloor()}
+function resize(){const w=wrap.clientWidth,S=w/21,dpr=window.devicePixelRatio||1;view.S=S;cv.width=Math.round(w*dpr);cv.height=Math.round((21+view.top)*S*dpr);cv.style.height=(21+view.top)*S+'px';ctx.setTransform(dpr,0,0,dpr,0,0);buildFloor();size3d()}
 const ro=new ResizeObserver(resize);ro.observe(wrap);
 const P=(x,z,y=0)=>[x*view.S,(z+view.top-y*.6)*view.S];
 const lerp=(a,b,k)=>a+(b-a)*k;
@@ -963,22 +975,211 @@ function draw(a){const f=F,S=view.S,W=21*S,H=(21+view.top)*S;if(!f)return;
   const subs=f.subs.filter(s=>f.tk-s.t<40).slice(-4);ctx.font='12px "Pretendard Variable",Pretendard,sans-serif';ctx.textAlign='right';subs.forEach((s,i)=>{const y=H-S*.5-(subs.length-1-i)*16;ctx.fillStyle='rgba(0,0,0,.6)';const w=ctx.measureText(s.text).width+12;ctx.fillRect(W-8-w,y-12,w,16);ctx.fillStyle='#e8e8e8';ctx.fillText(s.text,W-14,y)});
   if(f.marks&&f.marking){const p=f.players[0],[x,y]=P(p.x,p.z,2.6);for(let i=0;i<3;i++){ctx.fillStyle=i<(f.marks.n||0)?C.TEAL:'rgba(255,255,255,.25)';ctx.beginPath();ctx.arc(x-12+i*12,y,4,0,Math.PI*2);ctx.fill()}}}
 
+// ---- CCTV view: the same fight, drawn in 3D from a camera high in a corner -------------
+// Three.js is loaded on first use. Warnings, ice and shadows are painted on a floor texture
+// with the top view's own drawing code; bodies, props, shots and particles are 3D objects.
+const CAMS=[{name:'CAM 1 · 북서',x:1.35,z:1.35},{name:'CAM 2 · 북동',x:19.65,z:1.35},{name:'CAM 3 · 남동',x:19.65,z:19.65},{name:'CAM 4 · 남서',x:1.35,z:19.65}];
+const ROOM_H=7, FS=32, PITCH=.74, DIST=28, FOV=50;
+const V3={mode:'top',cam:0,pan:0,tilt:0,zoom:DIST,ready:false,failed:false,loading:null,T:null};
+const cv3=document.createElement('canvas'),hud=document.createElement('canvas'),hctx=hud.getContext('2d');
+cv3.className='cv3';hud.className='hud';cv3.hidden=hud.hidden=true;wrap.insertBefore(cv3,$('hint'));wrap.insertBefore(hud,$('hint'));
+const fcv=document.createElement('canvas');fcv.width=fcv.height=21*FS;const fctx=fcv.getContext('2d');
+
+function load3d(){if(V3.loading)return V3.loading;
+  V3.loading=import('./vendor/three-viewer.min.js').then(T=>{V3.T=T;build3d();V3.ready=true}).catch(err=>{V3.failed=true;UI.log(F?F.age:0,'CCTV 화면을 열지 못했어요: '+err.message,'hit');setView('top')});
+  return V3.loading}
+
+function stoneTex(T,w,h){const c=document.createElement('canvas'),s=16;c.width=w*s;c.height=h*s;const g=c.getContext('2d');let seed=11;const r=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  for(let x=0;x<w;x++)for(let y=0;y<h;y++){const v=34+r()*12;g.fillStyle=`rgb(${v},${v},${v+6})`;g.fillRect(x*s,y*s,s,s);g.fillStyle='rgba(0,0,0,.22)';for(let i=0;i<3;i++)g.fillRect(x*s+r()*12,y*s+r()*12,3,2);
+    g.fillStyle='rgba(255,255,255,.05)';g.fillRect(x*s,y*s,s,1);g.fillStyle='rgba(0,0,0,.3)';g.fillRect(x*s,y*s+s-1,s,1);g.fillRect(x*s+s-1,y*s,1,s)}
+  const t=new T.CanvasTexture(c);t.magFilter=T.NearestFilter;t.colorSpace=T.SRGBColorSpace;return t}
+
+function build3d(){const T=V3.T;
+  const r=new T.WebGLRenderer({canvas:cv3,antialias:true});r.setPixelRatio(Math.min(2,window.devicePixelRatio||1));r.outputColorSpace=T.SRGBColorSpace;
+  const scene=new T.Scene();scene.background=new T.Color('#07080b');scene.fog=new T.Fog('#07080b',34,60);
+  scene.add(new T.HemisphereLight('#d8dcff','#2a2620',1.6));const sun=new T.DirectionalLight('#ffffff',1.4);sun.position.set(6,14,4);scene.add(sun);
+  const cam=new T.PerspectiveCamera(FOV,1,.05,120);
+  // Floor: the top view's stone texture, then a layer for warnings, ice and shadows painted every frame.
+  V3.floorTex=new T.CanvasTexture(floorTex);V3.floorTex.colorSpace=T.SRGBColorSpace;
+  const floor=new T.Mesh(new T.PlaneGeometry(21,21),new T.MeshLambertMaterial({map:V3.floorTex}));floor.rotation.x=-Math.PI/2;floor.position.set(10.5,0,10.5);scene.add(floor);
+  V3.layerTex=new T.CanvasTexture(fcv);V3.layerTex.colorSpace=T.SRGBColorSpace;
+  const layer=new T.Mesh(new T.PlaneGeometry(21,21),new T.MeshBasicMaterial({map:V3.layerTex,transparent:true,depthWrite:false}));layer.rotation.x=-Math.PI/2;layer.position.set(10.5,.015,10.5);scene.add(layer);
+  // Walls: the one-block ring around the 19×19 floor, seven blocks up to the ceiling. A wall between the camera and
+  // the room is cut down to one block, as in a cutaway drawing, so every corner of the floor stays in view.
+  V3.walls=[];
+  for(const [x,z,w,d,side] of [[10.5,.5,21,1,'n'],[10.5,20.5,21,1,'s'],[.5,10.5,1,19,'w'],[20.5,10.5,1,19,'e']]){const tex=stoneTex(T,Math.max(w,d),ROOM_H);
+    const full=new T.Mesh(new T.BoxGeometry(w,ROOM_H,d),new T.MeshLambertMaterial({map:tex}));full.position.set(x,ROOM_H/2,z);scene.add(full);
+    const stubTex=stoneTex(T,Math.max(w,d),1),stub=new T.Mesh(new T.BoxGeometry(w,1,d),new T.MeshLambertMaterial({map:stubTex}));stub.position.set(x,.5,z);scene.add(stub);
+    // The door in the middle of the wall, shut with black glass while the boss lives.
+    const dw=side==='n'||side==='s',door=new T.Mesh(new T.BoxGeometry(dw?3:.04,3,dw?.04:3),new T.MeshLambertMaterial({color:'#121218'}));
+    door.position.set(dw?10.5:(side==='w'?1.02:19.98),1.5,dw?(side==='n'?1.02:19.98):10.5);scene.add(door);
+    V3.walls.push({side,full,stub,door})}
+  const parts=mkPoints(T,4200,.16),big=mkPoints(T,600,.9);scene.add(parts.pts,big.pts);
+  Object.assign(V3,{r,scene,camera:cam,ents:new Map(),props:new Map(),shots:new Map(),parts,big});
+  size3d()}
+
+function mkPoints(T,n,size){const g=new T.BufferGeometry(),pos=new Float32Array(n*3),col=new Float32Array(n*4);
+  g.setAttribute('position',new T.BufferAttribute(pos,3).setUsage(T.DynamicDrawUsage));g.setAttribute('color',new T.BufferAttribute(col,4).setUsage(T.DynamicDrawUsage));
+  const pts=new T.Points(g,new T.PointsMaterial({size,vertexColors:true,transparent:true,depthWrite:false,sizeAttenuation:true}));pts.frustumCulled=false;return{pts,g,pos,col,n}}
+
+function size3d(){if(!V3.r)return;const w=wrap.clientWidth,h=Math.round((21+view.top)*view.S);V3.r.setSize(w,h,false);cv3.style.height=h+'px';
+  const dpr=window.devicePixelRatio||1;hud.width=Math.round(w*dpr);hud.height=Math.round(h*dpr);hud.style.height=h+'px';hctx.setTransform(dpr,0,0,dpr,0,0);
+  V3.camera.aspect=w/h;V3.camera.updateProjectionMatrix();if(V3.floorTex)V3.floorTex.needsUpdate=true}
+
+function camYaw(){const c=CAMS[V3.cam];return Math.atan2(c.x-10.5,c.z-10.5)+V3.pan}
+function aimCamera(){const cam=V3.camera,yaw=camYaw(),pitch=clampN(PITCH+V3.tilt,.25,1.4),d=V3.zoom;
+  cam.position.set(10.5+Math.sin(yaw)*Math.cos(pitch)*d,Math.sin(pitch)*d,10.5+Math.cos(yaw)*Math.cos(pitch)*d);cam.fov=FOV;cam.updateProjectionMatrix();cam.lookAt(10.5,0,10.5);
+  const p=cam.position,cut={n:p.z<1,s:p.z>20,w:p.x<1,e:p.x>20};for(const w of V3.walls){const c=cut[w.side];w.full.visible=w.door.visible=!c;w.stub.visible=c}}
+
+// Walking keys follow the camera: W is away from it along the floor.
+function camAxes(){const yaw=camYaw();return{fx:-Math.sin(yaw),fz:-Math.cos(yaw)}}
+
+// ---- bodies ----
+function mat(T,col){return new T.MeshLambertMaterial({color:col})}
+function bodyOf(e){const T=V3.T,m=MOBS[e.kind],g=new T.Group(),w=m.w,h=m.h,mats=[];const add=(sx,sy,sz,x,y,z,col)=>{const mt=mat(T,col);mats.push(mt);const b=new T.Mesh(new T.BoxGeometry(sx,sy,sz),mt);b.position.set(x,y,z);g.add(b);return b};
+  let eyeY,eyeZ,eyeW;
+  if(m.cube){add(w,h,w,0,h/2,0,m.col);const core=add(w*.55,h*.55,w*.55,0,h/2,0,m.col2);core.material.transparent=false;eyeY=h*.66;eyeZ=w/2+.005;eyeW=w*.14}
+  else if(w>h*.75){// four-legged: long body, head in front
+    const bh=h*.55;add(w*.7,bh,w,0,h*.25+bh/2,-.05*w,m.col);for(const sx of[-1,1])for(const sz of[-1,1])add(w*.16,h*.3,w*.16,sx*w*.24,h*.15,sz*w*.32,m.col2);
+    const hd=Math.min(w*.45,h*.45);add(hd,hd,hd*.9,0,h*.6,w*.5+hd*.3,m.col2);eyeY=h*.66;eyeZ=w*.5+hd*.75+.005;eyeW=hd*.18;if(e.kind==='ravager')for(const s of[-1,1])add(hd*.15,hd*.5,hd*.15,s*hd*.42,h*.62,w*.5+hd*.6,'#d8cdb8')}
+  else{const hd=Math.min(w*.95,h*.27,.62),legs=(h-hd)*.45,torso=h-hd-legs;
+    for(const s of[-1,1])add(w*.42,legs,w*.5,s*w*.23,legs/2,0,m.col2);add(w,torso,w*.6,0,legs+torso/2,0,m.col);
+    if(!m.fly)for(const s of[-1,1])add(w*.3,torso*.95,w*.3,s*(w/2+w*.15),legs+torso*.52,0,m.col);
+    add(hd,hd,hd,0,h-hd/2,0,m.col);eyeY=h-hd*.45;eyeZ=hd/2+.005;eyeW=hd*.2;
+    if(e.kind==='warden')for(const s of[-1,1])add(.06,hd*.7,.3,s*(hd/2+.04),h-hd*.3,0,'#2fd6d6')}
+  for(const s of[-1,1]){const eye=new T.Mesh(new T.PlaneGeometry(eyeW,eyeW*.7),new T.MeshBasicMaterial({color:m.eye}));eye.position.set(s*eyeW*1.1,eyeY,eyeZ);g.add(eye)}
+  // Glowing outline, as Minecraft draws a glowing entity: shown while a pattern sets one.
+  const box=new T.BoxGeometry(w+.08,h+.08,w+.08);box.translate(0,h/2,0);const glow=new T.LineSegments(new T.EdgesGeometry(box),new T.LineBasicMaterial({color:'#fff'}));glow.visible=false;g.add(glow);
+  g.userData={mats,glow,kind:e.kind};V3.scene.add(g);return g}
+
+function syncBodies(a){const f=F,seen=new Set(),list=[f.boss,...f.summons,...f.players];if(f.rider)list.push(f.rider);
+  for(const e of list){let g=V3.ents.get(e);if(!g||g.userData.kind!==e.kind){if(g)V3.scene.remove(g);g=bodyOf(e);V3.ents.set(e,g)}seen.add(e);
+    const sc=(e.scale||1)*(e.scaleMul||1);let x=lerp(e.px,e.x,a),z=lerp(e.pz,e.z,a),y=lerp(e.py,e.y,a);
+    if(e===f.rider&&e.mounted){const b=f.boss;x=lerp(b.px,b.x,a);z=lerp(b.pz,b.z,a);y=lerp(b.py,b.y,a)+MOBS.ravager.h*.62}
+    g.position.set(x,y,z);g.scale.setScalar(sc);g.rotation.y=Math.atan2(e.fx,e.fz);
+    if(e.kind==='breeze'||e.kind==='blaze')g.rotation.y+=Math.sin(f.tk*.15)*.15;
+    const ud=g.userData;ud.glow.visible=!!e.glow;if(e.glow)ud.glow.material.color.set(e.glow);
+    const hurt=e.isPlayer&&f.tk-(e.hurtT||-99)<6;for(const m of ud.mats)m.emissive.set(hurt?'#a00000':'#000000')}
+  for(const [e,g] of V3.ents)if(!seen.has(e)){V3.scene.remove(g);V3.ents.delete(e)}}
+
+// ---- props ----
+function propOf(p){const T=V3.T,g=new T.Group(),box=(w,h,d,col,y=h/2,o={})=>{const m=new T.Mesh(new T.BoxGeometry(w,h,d),o.basic?new T.MeshBasicMaterial({color:col}):mat(T,col));m.position.y=y;g.add(m);return m};
+  const edge=(w,h,col,y0=0)=>{const b=new T.BoxGeometry(w+.04,h+.04,w+.04);b.translate(0,y0+h/2,0);g.add(new T.LineSegments(new T.EdgesGeometry(b),new T.LineBasicMaterial({color:col})))};
+  switch(p.type){
+    case 'mushroom':box(.18,.5,.18,'#e8d6b0');box(.7,.22,.7,'#8a5a3a',.6);break;
+    case 'potion':{const m=new T.Mesh(new T.SphereGeometry(.18,10,8),mat(T,p.col));g.add(m);box(.08,.12,.08,'#dddddd',.2);break}
+    case 'sword':{const s=box(.12,.06,1.5,'#3a3044');s.position.y=0;break}
+    case 'shard':{const m=new T.Mesh(new T.OctahedronGeometry(.32),mat(T,'#0d8f94'));g.add(m);g.userData.spin=m;break}
+    case 'log':box(1,1,1,'#e2ddd4');break;
+    case 'heart':box(1,1,1,'#9a5a34',1.5);edge(1,1,C.HEART,1);break;
+    case 'shrieker':box(1,.5,1,'#2f4a4c');box(.6,.02,.6,'#e9e3c8',.51);edge(1,.5,C.TEAL);break;
+    case 'column':g.userData.col=box(1.8,1,1.8,'#0f3a45');edge(1.8,1,C.TEAL);g.userData.edge=g.children[1];break;
+    case 'shield':box(1.8,2.1,.12,'#e8b923',1.25);break;
+    case 'fangs':{for(const s of[-1,1]){const c=new T.Mesh(new T.ConeGeometry(.12,1,4),mat(T,'#d8d2bd'));c.position.set(s*.13,.5,0);g.add(c)}box(.5,.08,.3,'#555044',.04);break}}
+  V3.scene.add(g);return g}
+
+function syncProps(a){const f=F,seen=new Set();
+  for(const p of f.props){let g=V3.props.get(p);if(!g){g=propOf(p);V3.props.set(p,g)}seen.add(p);g.visible=true;
+    switch(p.type){
+      case 'potion':g.position.set(p.x,p.y||2.6,p.z);break;
+      case 'sword':g.position.set(p.x,1.2,p.z);g.rotation.y=Math.atan2(p.dx,p.dz);break;
+      case 'shard':g.position.set(p.x,1.1,p.z);g.userData.spin.rotation.y=f.tk*.08;break;
+      case 'column':{const el=f.tk-p.t0,h=el<2?.1:el<6?.1+(el-2)/4*2.9:el<18?3:el<24?3-(el-18)/6*2.9:.1;g.position.set(p.x,0,p.z);g.scale.y=h;break}
+      case 'shield':{const b=f.boss,fw={x:b.fx,z:b.fz},o=.97*b.scale/1.3;g.position.set(lerp(b.px,b.x,a)+fw.x*o,0,lerp(b.pz,b.z,a)+fw.z*o);g.rotation.y=Math.atan2(fw.x,fw.z);break}
+      case 'fangs':{const el=f.tk-p.born,k=el<5?el/5:el<14?1:Math.max(0,1-(el-14)/8);g.position.set(p.x,0,p.z);g.scale.set(1,Math.max(.01,k*.9),1);break}
+      default:g.position.set(p.x,0,p.z)}}
+  for(const [p,g] of V3.props)if(!seen.has(p)){V3.scene.remove(g);V3.props.delete(p)}}
+
+// ---- shots and particles ----
+function syncShots(a){const T=V3.T,f=F,seen=new Set();
+  for(const p of f.projs){let m=V3.shots.get(p);if(!m){const col={wind:'#dfefff',fireball:'#ff8a1a',skull:'#2a2a33',potion:p.col,arrow:'#e8dcc0'}[p.type]||'#fff';
+      m=p.type==='arrow'?new T.Mesh(new T.BoxGeometry(.06,.06,.8),new T.MeshBasicMaterial({color:col})):new T.Mesh(new T.SphereGeometry(p.type==='skull'?.24:.18,10,8),new T.MeshBasicMaterial({color:col}));
+      V3.scene.add(m);V3.shots.set(p,m)}seen.add(p);m.position.set(lerp(p.px,p.x,a),lerp(p.py,p.y,a),lerp(p.pz,p.z,a));
+    if(p.type==='arrow')m.lookAt(m.position.x+p.vx,m.position.y+p.vy,m.position.z+p.vz)}
+  for(const [p,m] of V3.shots)if(!seen.has(p)){V3.scene.remove(m);V3.shots.delete(p)}}
+const tmpCol={};function rgb(hex){let c=tmpCol[hex];if(!c){const T=V3.T,k=new T.Color(hex);c=tmpCol[hex]=[k.r,k.g,k.b]}return c}
+function syncParticles(){const f=F;let n=0,b=0;const P1=V3.parts,P2=V3.big;
+  for(const q of f.parts){const isBig=!!q.kind,set=isBig?P2:P1,i=isBig?b:n;if(i>=set.n)continue;const k=q.life/q.max,[r,g,bl]=rgb(q.col);
+    set.pos[i*3]=q.x;set.pos[i*3+1]=Math.max(.03,q.y);set.pos[i*3+2]=q.z;set.col[i*4]=r;set.col[i*4+1]=g;set.col[i*4+2]=bl;set.col[i*4+3]=Math.min(1,k*1.6)*(isBig?.55:1);
+    if(isBig)b++;else n++}
+  for(const [s,c] of [[P1,n],[P2,b]]){s.g.setDrawRange(0,c);s.g.attributes.position.needsUpdate=true;s.g.attributes.color.needsUpdate=true}}
+
+// ---- floor layer: blocks, warnings, hit shapes and shadows, with the top view's drawing ----
+function paintFloor(a){const f=F,saved=[ctx,view.S,view.top];ctx=fctx;view.S=FS;view.top=0;fctx.clearRect(0,0,fcv.width,fcv.height);
+  try{for(const b of f.blocks.values()){fctx.fillStyle=b.mat==='blue_ice'?'rgba(116,168,245,.9)':'#0b3a44';fctx.fillRect(b.x*FS,b.z*FS,FS,FS);
+      if(b.mat==='sculk'){fctx.fillStyle='#2bd3d3';fctx.fillRect(b.x*FS+FS*.3,b.z*FS+FS*.4,3,3)}}
+    const ents=[f.boss,...f.summons,...f.players];if(f.rider&&!f.rider.mounted)ents.push(f.rider);
+    for(const e of ents){const m=MOBS[e.kind],w=m.w*(e.scale||1)*(e.scaleMul||1),y=lerp(e.py,e.y,a),k=Math.max(.35,1-y*.12);
+      fctx.fillStyle=`rgba(0,0,0,${.45*k})`;fctx.beginPath();fctx.ellipse(lerp(e.px,e.x,a)*FS,lerp(e.pz,e.z,a)*FS,w*FS*.6*k,w*FS*.6*k,0,0,Math.PI*2);fctx.fill()}
+    for(const p of f.plates)drawPlate(p,a);for(const d of f.debugs)drawDebug(d)}
+  finally{[ctx,view.S,view.top]=saved}
+  V3.layerTex.needsUpdate=true}
+
+// ---- screen overlay: names, damage numbers, boss bar, messages, the camera's own lettering ----
+function proj(x,y,z,W,H){const v=new V3.T.Vector3(x,y,z).project(V3.camera);return v.z>1?null:[(v.x+1)/2*W,(1-v.y)/2*H]}
+function paintHud(a){const f=F,W=wrap.clientWidth,H=Math.round((21+view.top)*view.S),c=hctx;c.clearRect(0,0,W,H);c.textAlign='center';
+  const label=(e,text,col,font)=>{const m=MOBS[e.kind],sc=(e.scale||1)*(e.scaleMul||1),g=V3.ents.get(e);if(!g)return;const p=proj(g.position.x,g.position.y+m.h*sc+.35,g.position.z,W,H);if(!p)return;
+    c.font=font;c.lineWidth=3;c.strokeStyle='rgba(0,0,0,.75)';c.strokeText(text,p[0],p[1]);c.fillStyle=col;c.fillText(text,p[0],p[1]);return p};
+  label(f.boss,f.boss.name,'#ff6b6b','600 13px "Pretendard Variable",Pretendard,sans-serif');
+  for(const s of f.summons)label(s,s.name,'#d9a0a0','12px "Pretendard Variable",Pretendard,sans-serif');
+  for(const p of f.players){const at=label(p,p.name,p===f.players[0]?'#f2c230':'#dfe3ea','600 12px "Pretendard Variable",Pretendard,sans-serif');
+    const fx=Object.entries(p.fx2).filter(([,v])=>v.until>f.tk).map(([k])=>k);if(at&&fx.length){c.font='12px "Pretendard Variable",Pretendard,sans-serif';c.fillStyle='#c9a6ff';c.fillText(fx.join(' '),at[0],at[1]-15)}
+    if(at&&f.marks&&f.marking&&p===f.players[0])for(let i=0;i<3;i++){c.fillStyle=i<(f.marks.n||0)?C.TEAL:'rgba(255,255,255,.25)';c.beginPath();c.arc(at[0]-12+i*12,at[1]-30,4,0,Math.PI*2);c.fill()}}
+  for(const w of f.props)if(w.type==='shrieker'&&w.hits){const p=proj(w.x,1,w.z,W,H);if(p){c.font='12px sans-serif';c.fillStyle='#fff';c.fillText(w.hits+'/3',p[0],p[1])}}
+  for(const t of f.floats){const p=proj(t.x,t.y,t.z,W,H);if(!p)continue;c.globalAlpha=Math.min(1,t.life/10);c.font='700 15px "Pretendard Variable",Pretendard,sans-serif';c.lineWidth=3;c.strokeStyle='#000';c.strokeText(t.text,p[0],p[1]);c.fillStyle=t.col;c.fillText(t.text,p[0],p[1])}c.globalAlpha=1;
+  if(f.dark>0){c.fillStyle=`rgba(0,0,0,${.55*Math.min(1,f.dark/20)})`;c.fillRect(0,0,W,H)}
+  if(f.darken){const g=c.createRadialGradient(W/2,H/2,W*.3,W/2,H/2,W*.75);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.45)');c.fillStyle=g;c.fillRect(0,0,W,H)}
+  hudTop(c,W,H)}
+// Boss bar, action bar, title and subtitles: the same lettering as the top view.
+function hudTop(c,W,H){const f=F,S=view.S,z=f.zone,bw=Math.min(W*.6,360),bx=(W-bw)/2;c.font='600 13px "Pretendard Variable",Pretendard,sans-serif';c.fillStyle='#fff';c.textAlign='center';
+  const nm=(f.echo?'[메아리] ':'')+(f.awakened?'각성한 ':'')+f.def.name+(f.phase>1?(f.awakened&&f.lastPhase()?' · 각성 페이즈':' · '+f.phase+' 페이즈'):'');
+  c.lineWidth=3;c.strokeStyle='rgba(0,0,0,.7)';c.strokeText(nm,W/2,S*.75);c.fillText(nm,W/2,S*.75);const frac=1-(f.phase-1)/f.phases;c.fillStyle='rgba(255,255,255,.18)';c.fillRect(bx,S*.95,bw,5);c.fillStyle=z.col;c.fillRect(bx,S*.95,bw*frac,5);
+  if(f.actionText&&f.tk-f.actionText.t<60){c.globalAlpha=Math.min(1,(60-(f.tk-f.actionText.t))/15);c.font='600 15px "Pretendard Variable",Pretendard,sans-serif';c.strokeStyle='rgba(0,0,0,.8)';c.strokeText(f.actionText.text,W/2,H-S*1.6);c.fillStyle=f.actionText.col;c.fillText(f.actionText.text,W/2,H-S*1.6);c.globalAlpha=1}
+  if(f.titleText&&f.tk-f.titleText.t<40){c.font=`800 ${Math.round(S*1.3)}px "Pretendard Variable",Pretendard,sans-serif`;c.lineWidth=4;c.strokeText(f.titleText.text,W/2,H*.45);c.fillStyle=f.titleText.col;c.fillText(f.titleText.text,W/2,H*.45)}
+  const subs=f.subs.filter(s=>f.tk-s.t<40).slice(-4);c.font='12px "Pretendard Variable",Pretendard,sans-serif';c.textAlign='right';subs.forEach((s,i)=>{const y=H-S*.5-(subs.length-1-i)*16;c.fillStyle='rgba(0,0,0,.6)';const w=c.measureText(s.text).width+12;c.fillRect(W-8-w,y-12,w,16);c.fillStyle='#e8e8e8';c.fillText(s.text,W-14,y)});
+  // The camera's own lettering.
+  c.textAlign='left';c.font='700 12px "Galmuri11",monospace';c.fillStyle='rgba(236,235,240,.85)';c.fillText(CAMS[V3.cam].name,12,S*1.9);
+  if(Math.floor(performance.now()/600)%2){c.fillStyle='#ff3b3b';c.beginPath();c.arc(16,S*1.9+14,4,0,Math.PI*2);c.fill()}c.fillStyle='rgba(236,235,240,.85)';c.fillText('REC  '+String(f.age).padStart(5,'0')+'틱',26,S*1.9+18)}
+
+function draw3d(a){if(!V3.ready||!F)return;aimCamera();syncBodies(a);syncProps(a);syncShots(a);syncParticles();paintFloor(a);V3.r.render(V3.scene,V3.camera);paintHud(a)}
+
+// ---- switching views and moving the camera ----
+function setView(v){V3.mode=v;const c3=v==='cctv';cv.hidden=c3;cv3.hidden=hud.hidden=!c3;wrap.classList.toggle('cctv',c3);
+  document.querySelectorAll('#views .chip').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===v));$('cams').hidden=!c3;
+  try{localStorage.setItem('mcutil-boss-viewer-view',v)}catch(e){}
+  if(c3){load3d().then(()=>{if(V3.ready){size3d();V3.floorTex.needsUpdate=true}})}}
+function setCam(i){V3.cam=i;V3.pan=V3.tilt=0;V3.zoom=DIST;document.querySelectorAll('#cams .chip[data-cam]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.cam===i))}
+$('views').addEventListener('click',e=>{const b=e.target.closest('.chip');if(b)setView(b.dataset.view)});
+$('cams').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;if(b.dataset.cam!=null)setCam(+b.dataset.cam);else setCam(V3.cam)});
+let look=null;
+cv3.addEventListener('pointerdown',e=>{wrap.focus();look={x:e.clientX,y:e.clientY,pan:V3.pan,tilt:V3.tilt,moved:false};cv3.setPointerCapture(e.pointerId)});
+cv3.addEventListener('pointermove',e=>{if(!look)return;const dx=e.clientX-look.x,dy=e.clientY-look.y;if(Math.abs(dx)+Math.abs(dy)>4)look.moved=true;
+  V3.pan=look.pan-dx*.006;V3.tilt=clampN(look.tilt+dy*.004,.25-PITCH,1.4-PITCH)});
+cv3.addEventListener('pointerup',e=>{const was=look;look=null;if(!was||was.moved||!F.wards)return;
+  // A click on a sculk shrieker hits it, as in the top view.
+  const r=cv3.getBoundingClientRect(),W=r.width,H=r.height;let best=null,bd=28;for(const wd of F.wards){if(!wd.alive)continue;const p=proj(wd.x,.3,wd.z,W,H);if(!p)continue;const d=Math.hypot(p[0]-(e.clientX-r.left),p[1]-(e.clientY-r.top));if(d<bd){bd=d;best=wd}}
+  if(best)hitWard(best)});
+cv3.addEventListener('pointercancel',()=>look=null);
+cv3.addEventListener('dblclick',()=>setCam(V3.cam));
+cv3.addEventListener('wheel',e=>{if(document.activeElement!==wrap)return;e.preventDefault();V3.zoom=clampN(V3.zoom+Math.sign(e.deltaY)*1.5,12,38)},{passive:false});
+
 function renderStatus(){const f=F;$('clock').textContent=`${f.age}틱 · ${(f.age/20).toFixed(1)}초 · ${({IDLE:f.finished()?'끝':'대기',TELEGRAPH:'예고',ACTIVE:'발동',RECOVER:'회복',STUNNED:'기절',PHASE:'페이즈 전환'})[f.state]}`;
   const segs=f.segs.filter(s=>s.s!=='IDLE'||s.end),total=Math.max(40,f.age-(segs[0]?.start||0));
   $('tl').innerHTML=segs.map(s=>{const len=(s.end||f.age)-s.start;if(len<=0)return'';const nm={TELEGRAPH:'예고',ACTIVE:'발동',RECOVER:'회복',STUNNED:'기절',PHASE:'전환',IDLE:'대기'}[s.s];return`<span class="${s.s}" style="width:${len/total*100}%" title="${nm} ${len}틱">${nm} ${len}</span>`}).join('');
   if(UI.logDirty){UI.logDirty=false;const el=$('log');el.innerHTML=UI.logs.map(l=>`<li class="${l.cls}"><b>${l.age}</b> ${l.text.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c])}</li>`).join('');el.scrollTop=el.scrollHeight}
-  const tot=f.players.map(p=>`${p.name} ${p.dmg.toFixed(1)}`).join(' · ');$('hint').textContent=tot&&f.players.some(p=>p.dmg>0)?'받은 피해 합계 '+tot:'끌어서 배치 · 방을 클릭한 뒤 WASD 이동, 스페이스 점프, Shift 웅크리기'}
+  const tot=f.players.map(p=>`${p.name} ${p.dmg.toFixed(1)}`).join(' · ');$('hint').textContent=tot&&f.players.some(p=>p.dmg>0)?'받은 피해 합계 '+tot:V3.mode==='cctv'?'끌어서 카메라 돌리기 · 두 번 눌러 초기화 · 방을 클릭한 뒤 휠로 확대, WASD 이동(카메라 기준)':'끌어서 배치 · 방을 클릭한 뒤 WASD 이동, 스페이스 점프, Shift 웅크리기'}
 
 let lastStatus=0;
 function frame(now){const dt=Math.min(100,now-last);last=now;
   if(st.playing&&F){acc+=dt*st.speed;let n=0;while(acc>=50&&n<10){acc-=50;n++;control();F.tick();
     if(F.finished()){if(!waitEnd)waitEnd=F.tk+30;else if(F.tk>=waitEnd&&st.loop)start(false)}}}
-  draw(st.playing?Math.min(1,acc/50):1);
+  (V3.mode==='cctv'?draw3d:draw)(st.playing?Math.min(1,acc/50):1);
   if(now-lastStatus>100){lastStatus=now;renderStatus()}
   requestAnimationFrame(frame)}
 
 const WANT=BOSSES.findIndex(b=>b.id===QS.get('boss'));
-renderBosses();renderBoss();resize();pickBoss(WANT>=0?WANT:Math.min(st.boss,BOSSES.length-1));
+const VIEW=QS.get('view')||(()=>{try{return localStorage.getItem('mcutil-boss-viewer-view')}catch(e){}})();
+renderBosses();renderBoss();resize();if(VIEW==='cctv')setView('cctv');pickBoss(WANT>=0?WANT:Math.min(st.boss,BOSSES.length-1));
 // The site's boss page sizes its frame to the viewer.
 if(EMBED&&parent!==window){const tell=()=>parent.postMessage({type:'boss-viewer-height',h:document.documentElement.scrollHeight},'*');new ResizeObserver(tell).observe(document.body);tell()}
 document.fonts&&document.fonts.ready.then(()=>draw(1));
