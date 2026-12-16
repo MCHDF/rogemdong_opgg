@@ -50,7 +50,7 @@ systemd 대신 Docker(Portainer)로 돌리려면 [아래](#docker-portainer로-�
 
 ### 2. 빌드와 설치
 
-머신에 Java 21이 필요하다.
+머신에 Java 21 이상이 필요하다(25도 된다). 어느 버전으로 빌드해도 결과물은 Java 21용이다.
 
 ```bash
 git clone https://github.com/MCHDF/rogemdong_opgg.git /srv/rogem/src

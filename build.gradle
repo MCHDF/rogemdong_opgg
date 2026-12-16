@@ -20,8 +20,10 @@ dependencies {
     implementation 'org.slf4j:slf4j-simple:2.0.20'
 }
 
-java {
-    toolchain.languageVersion = JavaLanguageVersion.of(21)
+// Any JDK 21 or newer builds it (a JDK 25 machine too); the classes are Java 21's either way,
+// so the Docker image keeps running them on a Java 21 runtime.
+tasks.withType(JavaCompile).configureEach {
+    options.release = 21
 }
 
 jte {
