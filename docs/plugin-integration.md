@@ -3,7 +3,7 @@
 이 문서는 **MCUtil 플러그인 쪽 작업자(또는 그 저장소의 Claude 세션)**가 읽고 그대로 구현할 수 있도록 쓴 것이다.
 전적 사이트(rogemdong_opgg)는 이미 완성돼 있고, 플러그인이 아래 규칙대로 `dungeon.db`에 쓰기만 하면 화면이 채워진다.
 
-- 플러그인 코드 위치·줄 번호는 MCHDF/MCUtil-26.3 `main`의 `725e7dc`(Halve the silverfish swarm's attack) 기준이다. 이후 바뀌었으면 메서드 이름으로 찾는다.
+- 플러그인 코드 위치·줄 번호는 MCHDF/MCUtil-26.3 `main`의 `725e7dc`(Halve the silverfish swarm's attack) 기준이다(2026-12-16에 다시 확인: 그때까지 `main`은 이 커밋 그대로). 이후 바뀌었으면 메서드 이름으로 찾고, 현재 코드에 맞춘다.
 - 사이트 쪽 기준 파일: `src/main/resources/schema.sql`(스키마), `src/main/java/moe/mchdf/web/Names.java`(id → 한글 이름표), `src/main/java/moe/mchdf/web/SampleData.java`(어떤 값이 들어가야 하는지 보여 주는 가짜 데이터 생성기).
 
 ---
@@ -181,7 +181,7 @@ UPDATE entry_players  SET result = 'quit'                       WHERE result IS 
 **`boss_fights.result`**: `kill`(보스 처치) / `wipe`(열린 보스전 중 판이 끝났고 마지막 퇴장 이유가 `dead`) / `left`(그 밖에 보스전 중 모두 나감).
 같은 방의 보스전이 다시 시작되면(`BossModule`이 `fights.remove(room)` 후 새로 시작) 메모리의 열린 보스전을 새 것으로 바꾼다. 키가 `(entry_id, depth)`라 INSERT OR REPLACE로 쓴다.
 
-**`entry_powers.source`** — `PickSpec.key()`의 앞부분으로 정한다.
+**`entry_powers.source`** — `PickSpec.key()`의 앞부분으로 정한다. 아래 `sourceOf`는 `RecordModule`의 `static` 메서드로 둔다(§5-2에서 `PowerModule`이 부른다).
 
 | `PickSpec.key()` | 만드는 곳 | source |
 |---|---|---|
@@ -279,7 +279,7 @@ private void exitAs(Player player, PlayerState.Exit exit) {
 | `giveUp` | `exitAs(player, GAVE_UP);` (`leave` 앞) |
 | `fall` (마지막 사람이 쓰러짐) | 루프 안 `exitAs(member, DEAD);` (`leave` 앞) |
 | `detach`의 `alive(run).isEmpty()` 분기 | 루프 안 `exitAs(member, DEAD);` (`leave(member, WIPE_MESSAGE)` 앞) |
-| `onDeath` | `exitAs(player, DEAD);` (`detach` 앞) |
+| `onDeath` | **메서드 맨 앞**에 `exitAs(player, DEAD);` (`detach`를 부르는 곳이 두 군데라서) |
 | `onQuit` | `exitAs(player, QUIT);` (`detach` 앞) |
 | `shutdown` | `exitAs(player, QUIT);` (`leave` 앞) |
 
@@ -293,7 +293,12 @@ static final String PICK = "boss:pick";   // private 제거: RecordModule이 roo
 
 ```java
 modules.add(new BossModule(api));
-modules.add(new RecordModule(api));   // 맨 끝: 다른 모듈이 보상·상태를 다 정한 뒤에 기록한다
+// 맨 끝: 다른 모듈이 보상·상태를 다 정한 뒤에 기록한다. dungeon.db를 못 열어도 던전은 돌아가야 한다.
+try {
+    modules.add(new RecordModule(api));
+} catch (RuntimeException e) {
+    api.plugin().getLogger().log(java.util.logging.Level.SEVERE, "Dungeon records are off: dungeon.db could not be opened", e);
+}
 ```
 
 ---
@@ -366,7 +371,8 @@ final class RecordStore {
 
 ### 6-2. `RecordModule.java`
 
-메인 스레드에서만 만지는 메모리 상태 + 쓰기 스레드로 넘기는 SQL. 핵심만:
+메인 스레드에서만 만지는 메모리 상태 + 쓰기 스레드로 넘기는 SQL. 핵심만 적었다.
+스케치에 없는 `sourceOf`(§4-1), `nickOf`(§4-1의 `players.nick`), `fetchSkin`(§4-1의 `players.skin`)은 같은 클래스에 둔다. 컴파일해 본 코드가 아니므로 빌드하면서 다듬는다.
 
 ```java
 package moe.mchdf.util.dungeon;
@@ -551,6 +557,7 @@ final class RecordModule implements DungeonModule, Services.Records {
 - **`entries.id`를 메인 스레드에서 기다리지 않는다.** `EntryRef`를 람다로 넘기고, 쓰기 스레드가 INSERT 때 채운 값을 이후 작업들이 같은 스레드에서 읽는다. 작업 순서가 지켜지므로 안전하다.
 - **Bukkit API는 메인 스레드에서만.** 이름·닉네임·무기·인장 수·스킨 URL은 훅 안에서 꺼내 지역 변수에 담고, 람다 안에서는 그 값만 쓴다.
 - **DB 오류로 게임이 멈추면 안 된다.** `submit`이 예외를 잡아 경고 로그만 남긴다. `RecordStore` 생성이 실패하면 `RecordModule`을 등록하지 않고(또는 `Services.records = null`) 던전은 그대로 돌게 한다.
+- 코어는 층을 옮길 때(`floorReady`) 접속이 끊겼거나 죽어 있는 멤버를 `onLeave` 없이 명단에서 빼기도 한다. 그런 줄도 `onRunEnd`가 `quit`으로 닫는다.
 - `onLeave`는 입장(`admitted`)한 플레이어에게만 온다. 첫 층이 만들어지는 동안 빠진 사람은 `entry_players`에 안 들어가니 괜찮고, 혹시 NULL로 남은 줄은 `onRunEnd`가 `quit`으로 닫는다.
 - 서버 종료: `DungeonManager.shutdown()`이 모두를 `leave` → `onLeave`/`onRunEnd` → 마지막에 모듈 `shutdown()` 순서라서, `store.close()`가 대기열을 다 쓴 뒤 닫는다.
 
