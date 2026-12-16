@@ -208,6 +208,8 @@ public final class Names {
             case "treasure" -> "보물방";
             case "altar" -> "비밀 제단";
             case "shop" -> "상점";
+            case "secret" -> "비밀 상자";
+            case "blessing" -> "던전 축복";
             default -> source;
         };
     }

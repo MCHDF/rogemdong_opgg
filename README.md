@@ -34,6 +34,8 @@ MC 서버와 **같은 머신**에서 돌린다. 플러그인이 WAL 모드로 �
 
 ## 데이터 계약 — `src/main/resources/schema.sql`
 
+플러그인 쪽 구현 방법(훅 위치, 값 규칙, 구현 스케치, 확인 방법)은 [`docs/plugin-integration.md`](docs/plugin-integration.md)에 정리했다.
+
 플러그인이 이 스키마로 테이블을 만들고 쓴다. 사이트는 읽기만 한다.
 
 | 테이블 | 언제 쓰나 (플러그인 쪽) |
@@ -50,7 +52,7 @@ MC 서버와 **같은 머신**에서 돌린다. 플러그인이 WAL 모드로 �
 - 쓰기는 `ShopStore`처럼 단일 백그라운드 스레드에서(메인 스레드 DB 입출력 금지). `PRAGMA journal_mode = WAL`.
 - 판 상태는 재시작을 넘기지 않으므로, 시작 시 `ended_at IS NULL`인 판은 `abandon`으로 닫는다.
 - `Names.java`의 보스·무기·단계·파워업·조합 이름표는 플러그인 `BossType`·`WeaponFamily`·`WeaponSpec`·`PowerType`·`PowerCombo`를 옮긴 것 → 하나를 추가하면 함께 고친다.
-- 파워업 기록을 넣을 자리: `PowerModule`에서 고른 파워업이 `PowerState.counts`에 더해지는 곳(제단·보물방·층·회차·보스 보상의 `openPick` 선택, 상점 구매 모두). `source`는 `PickSpec.key`의 앞부분으로 정한다: `power:floor:` → `floor`, `power:run:` → `run`, `boss:` → `boss`, `altar:` → `altar`, 보물방 → `treasure`, 상점 → `shop`. `power`는 `PowerType.id`, `combos`는 `PowerCombo.name().toLowerCase()`.
+- 파워업 기록을 넣을 자리: `PowerModule`에서 고른 파워업이 `PowerState.counts`에 더해지는 곳(제단·보물방·층·회차·보스 보상의 `openPick` 선택, 상점 구매 모두). `source`는 `PickSpec.key`의 앞부분으로 정한다: `power:floor:` → `floor`, `power:run:` → `run`, `boss:` → `boss`, `treasure:` → `treasure`, `altar:` → `altar`, `secret:` → `secret`, `blessing` → `blessing`, 상점 → `shop`. `power`는 `PowerType.id`, `combos`는 `PowerCombo.name().toLowerCase()`.
 - 예전 `dungeon.db`에 `entry_powers` 테이블이나 `combos` 열이 없어도 사이트는 열린다(파워업 칸만 비어 보인다). 기존 파일에는 플러그인이 `ALTER TABLE entry_players ADD COLUMN combos TEXT`를 한 번 실행해야 한다.
 
 ## 플레이어 머리

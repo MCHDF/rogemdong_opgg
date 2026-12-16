@@ -64,7 +64,7 @@ CREATE TABLE IF NOT EXISTS entry_powers (
     seq       INTEGER NOT NULL,       -- 1, 2, 3, ... per player in the entry
     depth     INTEGER NOT NULL,       -- depth D the pick was taken on
     power     TEXT    NOT NULL,       -- PowerType id
-    source    TEXT    NOT NULL,       -- floor | run | boss | treasure | altar | shop
+    source    TEXT    NOT NULL,       -- floor | run | boss | treasure | altar | secret | blessing | shop
     picked_at INTEGER NOT NULL,
     PRIMARY KEY (entry_id, uuid, seq)
 );
