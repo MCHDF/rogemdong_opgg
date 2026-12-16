@@ -14,6 +14,7 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/galmuri.css">
     <link rel="stylesheet" href="/style.css">
+    <script src="/refresh.js" defer></script>
 </head>
 <body>
 <header class="top">
@@ -33,9 +34,16 @@
             <a href="/powers" class="${"powers".equals(nav) ? "on" : ""}">파워업</a>
             <a href="/players" class="${"players".equals(nav) ? "on" : ""}">플레이어</a>
         </nav>
-        <form class="search" action="/players" method="get">
-            <input type="search" name="q" placeholder="플레이어 검색" aria-label="플레이어 검색">
-        </form>
+        <div class="tools">
+            <button type="button" class="refresh" id="refresh" title="페이지는 그대로 두고 기록만 새로 불러와요">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span class="refresh-label">새로고침</span>
+            </button>
+            <form class="search" action="/players" method="get">
+                <input type="search" name="q" placeholder="플레이어 검색" aria-label="플레이어 검색">
+            </form>
+        </div>
+        <p class="sr-only" id="refresh-status" aria-live="polite"></p>
     </div>
 </header>
 <main class="wrap">
