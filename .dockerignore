@@ -1,0 +1,10 @@
+.git
+.github
+.gradle
+build
+jte-classes
+docs
+tools
+*.db
+*.db-shm
+*.db-wal

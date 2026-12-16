@@ -25,6 +25,7 @@ MC 서버와 **같은 머신**에서 돌린다. 플러그인이 WAL 모드로 �
 ## 배포 — `rogem.mchdf.moe`
 
 실제 기록 사이트는 MC 서버와 **같은 머신**에서 별도 프로세스로 돌리고, 리버스 프록시가 HTTPS를 맡는다.
+systemd 대신 Docker(Portainer)로 돌리려면 [아래](#docker-portainer로-배포)를 본다.
 플러그인 안에 웹 서버를 넣지 않는다: 사이트가 죽거나 다시 띄워져도 MC 서버는 영향을 받지 않는다.
 
 ```
@@ -128,6 +129,47 @@ cd /srv/rogem/src && git pull && ./gradlew installDist && sudo systemctl restart
 ```
 
 MC 서버는 다시 띄울 필요 없다. 스키마(`schema.sql`)를 바꾼 업데이트라면 플러그인의 `RecordStore`도 같이 바꿔 배포한다([`docs/plugin-integration.md`](docs/plugin-integration.md)).
+
+## Docker (Portainer)로 배포
+
+위 2·3단계(빌드, systemd) 대신 컨테이너로 돌릴 수 있다. DNS·리버스 프록시·방화벽은 그대로다.
+DB는 파일이라 컨테이너도 **MC 서버와 같은 머신**에서 돌리고, 플러그인 폴더를 그대로 마운트한다(NFS·SMB 같은 네트워크 공유로는 WAL이 깨진다).
+
+### 이미지
+
+`main`에 푸시하면 GitHub Actions(`.github/workflows/docker.yml`)가 이미지를 만들어 `ghcr.io/mchdf/rogemdong_opgg`에 올린다(`latest`, `sha-…`, `v*` 태그면 버전 태그; amd64·arm64).
+
+- 처음 올라간 패키지는 비공개일 수 있다. GitHub 프로필 → Packages → `rogemdong_opgg` → Package settings에서 **Public**으로 바꾸거나, Portainer의 Registries에 `ghcr.io`를 `read:packages` 권한 토큰으로 등록한다.
+- 직접 빌드: `docker build -t rogem-web .` (Java를 머신에 깔 필요 없다).
+
+### Portainer 스택
+
+Stacks → Add stack → **Repository**
+
+| 항목 | 값 |
+|---|---|
+| Repository URL | `https://github.com/MCHDF/rogemdong_opgg` |
+| Repository reference | `refs/heads/main` |
+| Compose path | `compose.yaml` |
+
+Environment variables:
+
+| 변수 | 기본값 | 설명 |
+|---|---|---|
+| `MCUTIL_DIR` | (필수) | 호스트의 플러그인 폴더, 예: `/srv/mc/plugins/util`. 컨테이너의 `/data`가 된다 |
+| `PUID`, `PGID` | `1000` | MC 서버를 돌리는 사용자의 UID·GID (`id minecraft`로 확인) |
+| `BIND` | `127.0.0.1` | 같은 머신의 리버스 프록시만 닿게 한다. LAN에 열려면 `0.0.0.0` |
+| `HOST_PORT` | `7070` | 호스트 쪽 포트 |
+
+- 마운트에 `:ro`를 붙이지 않는다. 읽기만 하는 SQLite 연결도 WAL 모드에서는 `dungeon.db-shm`을 쓴다. 데이터를 못 바꾸게 막는 것은 `SQLITE_OPEN_READONLY`가 한다.
+- `PUID`·`PGID`가 MC 서버 사용자와 다르면 `-wal`·`-shm` 권한 오류가 난다. MC 서버도 컨테이너(예: itzg/minecraft-server, 기본 1000:1000)라면 그 컨테이너의 UID·GID를 넣는다.
+- `dungeon.db`가 아직 없으면 컨테이너는 바로 끝나고 다시 시작하기를 반복한다. 플러그인이 기록을 켜고 서버를 한 번 띄우면 정상으로 돌아온다.
+- 리버스 프록시도 컨테이너라면 127.0.0.1에 묶인 포트에는 닿지 않는다. 두 컨테이너를 같은 Docker 네트워크에 넣고 프록시가 `rogem-web:7070`으로 보내게 한다.
+
+### 업데이트
+
+- 수동: 스택 화면에서 **Pull and redeploy** (Re-pull image 켜기).
+- 자동: 스택의 GitOps updates에서 **Webhook**과 **Re-pull image**를 켜고 그 URL을 저장소 Settings → Secrets → Actions에 `PORTAINER_WEBHOOK`으로 넣는다. 이미지가 올라간 직후 Actions가 호출한다(Portainer가 GitHub에서 닿는 주소여야 한다).
 
 ## 데모 (정적 페이지)
 
