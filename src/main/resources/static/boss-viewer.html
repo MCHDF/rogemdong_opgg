@@ -95,7 +95,7 @@ header a.back{margin-left:auto;font-size:14px;color:var(--dim);text-decoration:n
 <main class="band app">
   <section class="stage">
     <div class="views">
-      <div class="row" id="views" role="group" aria-label="보기"><button class="chip" data-view="top" aria-pressed="true">위에서</button><button class="chip" data-view="cctv" aria-pressed="false">CCTV</button></div>
+      <div class="row" id="views" role="group" aria-label="보기"><button class="chip" data-view="top" aria-pressed="true">위에서</button><button class="chip" data-view="cctv" aria-pressed="false">CCTV</button><button class="chip" data-view="fp" aria-pressed="false">1인칭</button></div>
       <div class="row" id="cams" role="group" aria-label="카메라" hidden><button class="chip" data-cam="0" aria-pressed="true">1</button><button class="chip" data-cam="1" aria-pressed="false">2</button><button class="chip" data-cam="2" aria-pressed="false">3</button><button class="chip" data-cam="3" aria-pressed="false">4</button><button class="chip" data-reset>시점 초기화</button></div>
     </div>
     <div class="wrap" id="wrap" tabindex="0" aria-label="보스 방. 클릭 후 WASD로 P1 이동, 스페이스로 점프">
@@ -798,7 +798,7 @@ function newFight(){UI.logs=[];UI.logDirty=true;const def=BOSSES[st.boss];
 function allEntries(){const f=F,def=BOSSES[st.boss],out=f.list.map(p=>({kind:'pat',p}));
   for(const s of def.specials||[])out.push({kind:'sp',s});
   for(let n=2;n<=f.phases;n++)out.push({kind:'ph',n});return out}
-function start(lists=true){const f=newFight(),e=st.pat;waitEnd=0;if(!e)return;
+function start(lists=true){const f=newFight(),e=st.pat;waitEnd=0;V3.seenDmg=0;V3.hurt=0;if(V3.mode==='fp')faceBoss();if(!e)return;
   if(e.kind==='pat'){const p=f.list.find(q=>q.id===e.id);if(p)f.play(p)}
   else if(e.kind==='sp'){const s=(BOSSES[st.boss].specials||[]).find(q=>q.id===e.id);s&&s.run(f)}
   else if(e.kind==='ph'){f.beginPhase(Math.min(e.n,f.phases))}
@@ -855,7 +855,7 @@ wrap.addEventListener('keydown',e=>{const k=KEYMAP[e.code];if(!k)return;e.preven
 wrap.addEventListener('keyup',e=>{const k=KEYMAP[e.code];if(k)UI.keys[k]=false});
 wrap.addEventListener('blur',()=>UI.keys={});
 function control(){const p=F.players[0];if(!p)return;const k=UI.keys;let dx=(k.right?1:0)-(k.left?1:0),dz=(k.down?1:0)-(k.up?1:0);
-  if(V3.mode==='cctv'&&(dx||dz)){const {fx,fz}=camAxes(),ix=dx,iz=dz;dx=-fz*ix-fx*iz;dz=fx*ix-fz*iz}
+  if(V3.mode!=='top'&&(dx||dz)){const {fx,fz}=camAxes(),ix=dx,iz=dz;dx=-fz*ix-fx*iz;dz=fx*ix-fz*iz}
   if(dx||dz){const l=Math.hypot(dx,dz);let sp=k.shift?.065:.216;const sl=p.fx2['구속'];if(sl&&sl.until>F.tk)sp*=Math.max(0,1-.15*(sl.lvl+1));
     p.x+=dx/l*sp;p.z+=dz/l*sp;p.fx=dx/l;p.fz=dz/l}
   if(k.jump&&p.y<=0&&p.vy<=0){p.vy=.42;if(F.def.id==='deep_warden'&&F.marking){}}}
@@ -980,13 +980,13 @@ function draw(a){const f=F,S=view.S,W=21*S,H=(21+view.top)*S;if(!f)return;
 // with the top view's own drawing code; bodies, props, shots and particles are 3D objects.
 const CAMS=[{name:'CAM 1 · 북서',x:1.35,z:1.35},{name:'CAM 2 · 북동',x:19.65,z:1.35},{name:'CAM 3 · 남동',x:19.65,z:19.65},{name:'CAM 4 · 남서',x:1.35,z:19.65}];
 const ROOM_H=7, FS=32, PITCH=.74, DIST=28, FOV=50;
-const V3={mode:'top',cam:0,pan:0,tilt:0,zoom:DIST,ready:false,failed:false,loading:null,T:null};
+const V3={mode:'top',cam:0,pan:0,tilt:0,zoom:DIST,fyaw:0,fpitch:0,hurt:0,seenDmg:0,ready:false,failed:false,loading:null,T:null};
 const cv3=document.createElement('canvas'),hud=document.createElement('canvas'),hctx=hud.getContext('2d');
 cv3.className='cv3';hud.className='hud';cv3.hidden=hud.hidden=true;wrap.insertBefore(cv3,$('hint'));wrap.insertBefore(hud,$('hint'));
 const fcv=document.createElement('canvas');fcv.width=fcv.height=21*FS;const fctx=fcv.getContext('2d');
 
 function load3d(){if(V3.loading)return V3.loading;
-  V3.loading=import('./vendor/three-viewer.min.js').then(T=>{V3.T=T;build3d();V3.ready=true}).catch(err=>{V3.failed=true;UI.log(F?F.age:0,'CCTV 화면을 열지 못했어요: '+err.message,'hit');setView('top')});
+  V3.loading=import('./vendor/three-viewer.min.js').then(T=>{V3.T=T;build3d();V3.ready=true}).catch(err=>{V3.failed=true;UI.log(F?F.age:0,'3D 화면을 열지 못했어요: '+err.message,'hit');setView('top')});
   return V3.loading}
 
 function stoneTex(T,w,h){const c=document.createElement('canvas'),s=16;c.width=w*s;c.height=h*s;const g=c.getContext('2d');let seed=11;const r=()=>(seed=(seed*16807)%2147483647)/2147483647;
@@ -1014,6 +1014,7 @@ function build3d(){const T=V3.T;
     const dw=side==='n'||side==='s',door=new T.Mesh(new T.BoxGeometry(dw?3:.04,3,dw?.04:3),new T.MeshLambertMaterial({color:'#121218'}));
     door.position.set(dw?10.5:(side==='w'?1.02:19.98),1.5,dw?(side==='n'?1.02:19.98):10.5);scene.add(door);
     V3.walls.push({side,full,stub,door})}
+  const ceil=new T.Mesh(new T.PlaneGeometry(21,21),new T.MeshLambertMaterial({map:stoneTex(T,21,21)}));ceil.rotation.x=Math.PI/2;ceil.position.set(10.5,ROOM_H,10.5);ceil.visible=false;scene.add(ceil);V3.ceil=ceil;
   const parts=mkPoints(T,4200,.16),big=mkPoints(T,600,.9);scene.add(parts.pts,big.pts);
   Object.assign(V3,{r,scene,camera:cam,ents:new Map(),props:new Map(),shots:new Map(),parts,big});
   size3d()}
@@ -1026,8 +1027,15 @@ function size3d(){if(!V3.r)return;const w=wrap.clientWidth,h=Math.round((21+view
   const dpr=window.devicePixelRatio||1;hud.width=Math.round(w*dpr);hud.height=Math.round(h*dpr);hud.style.height=h+'px';hctx.setTransform(dpr,0,0,dpr,0,0);
   V3.camera.aspect=w/h;V3.camera.updateProjectionMatrix();if(V3.floorTex)V3.floorTex.needsUpdate=true}
 
-function camYaw(){const c=CAMS[V3.cam];return Math.atan2(c.x-10.5,c.z-10.5)+V3.pan}
-function aimCamera(){const cam=V3.camera,yaw=camYaw(),pitch=clampN(PITCH+V3.tilt,.25,1.4),d=V3.zoom;
+function camYaw(){if(V3.mode==='fp')return V3.fyaw;const c=CAMS[V3.cam];return Math.atan2(c.x-10.5,c.z-10.5)+V3.pan}
+// First person: P1's eyes, 1.62 blocks up (1.27 while sneaking), with Minecraft's 70° field of view.
+function aimFirstPerson(a){const cam=V3.camera,p=F.players[0],sneak=UI.keys.shift,eye=(sneak?1.27:1.62)*(p.scale||1)*(p.scaleMul||1);
+  const x=lerp(p.px,p.x,a),z=lerp(p.pz,p.z,a),y=lerp(p.py,p.y,a)+eye,fx=-Math.sin(V3.fyaw),fz=-Math.cos(V3.fyaw),c=Math.cos(V3.fpitch);
+  cam.position.set(x,y,z);cam.fov=70;cam.updateProjectionMatrix();cam.up.set(0,1,0);cam.lookAt(x+fx*c,y+Math.sin(V3.fpitch),z+fz*c);
+  if(V3.hurt>0)cam.rotateZ(Math.sin(V3.hurt*.6)*V3.hurt*.004);
+  p.fx=fx;p.fz=fz;V3.ceil.visible=true;for(const w of V3.walls){w.full.visible=w.door.visible=true;w.stub.visible=false}}
+function faceBoss(){const p=F&&F.players[0];if(!p)return;const d=fdir(p,F.boss);V3.fyaw=Math.atan2(-d.x,-d.z);V3.fpitch=0}
+function aimCamera(a){if(V3.mode==='fp')return aimFirstPerson(a);V3.ceil.visible=false;const cam=V3.camera,yaw=camYaw(),pitch=clampN(PITCH+V3.tilt,.25,1.4),d=V3.zoom;
   cam.position.set(10.5+Math.sin(yaw)*Math.cos(pitch)*d,Math.sin(pitch)*d,10.5+Math.cos(yaw)*Math.cos(pitch)*d);cam.fov=FOV;cam.updateProjectionMatrix();cam.lookAt(10.5,0,10.5);
   const p=cam.position,cut={n:p.z<1,s:p.z>20,w:p.x<1,e:p.x>20};for(const w of V3.walls){const c=cut[w.side];w.full.visible=w.door.visible=!c;w.stub.visible=c}}
 
@@ -1058,6 +1066,9 @@ function syncBodies(a){const f=F,seen=new Set(),list=[f.boss,...f.summons,...f.p
     if(e===f.rider&&e.mounted){const b=f.boss;x=lerp(b.px,b.x,a);z=lerp(b.pz,b.z,a);y=lerp(b.py,b.y,a)+MOBS.ravager.h*.62}
     g.position.set(x,y,z);g.scale.setScalar(sc);g.rotation.y=Math.atan2(e.fx,e.fz);
     if(e.kind==='breeze'||e.kind==='blaze')g.rotation.y+=Math.sin(f.tk*.15)*.15;
+    g.visible=!(V3.mode==='fp'&&e===f.players[0]);
+    // A body that has walked into P1 would wrap the first-person camera: hide it until they part.
+    if(V3.mode==='fp'&&g.visible){const c=V3.camera.position,m=MOBS[e.kind],r=m.w*sc/2+.25;if(Math.abs(c.x-x)<r&&Math.abs(c.z-z)<r&&c.y>y-.1&&c.y<y+m.h*sc+.1)g.visible=false}
     const ud=g.userData;ud.glow.visible=!!e.glow;if(e.glow)ud.glow.material.color.set(e.glow);
     const hurt=e.isPlayer&&f.tk-(e.hurtT||-99)<6;for(const m of ud.mats)m.emissive.set(hurt?'#a00000':'#000000')}
   for(const [e,g] of V3.ents)if(!seen.has(e)){V3.scene.remove(g);V3.ents.delete(e)}}
@@ -1098,9 +1109,10 @@ function syncShots(a){const T=V3.T,f=F,seen=new Set();
     if(p.type==='arrow')m.lookAt(m.position.x+p.vx,m.position.y+p.vy,m.position.z+p.vz)}
   for(const [p,m] of V3.shots)if(!seen.has(p)){V3.scene.remove(m);V3.shots.delete(p)}}
 const tmpCol={};function rgb(hex){let c=tmpCol[hex];if(!c){const T=V3.T,k=new T.Color(hex);c=tmpCol[hex]=[k.r,k.g,k.b]}return c}
-function syncParticles(){const f=F;let n=0,b=0;const P1=V3.parts,P2=V3.big;
+// In first person a particle at the eye would fill the screen, so those close to the eye fade out.
+function syncParticles(){const f=F,fp=V3.mode==='fp',cp=V3.camera.position;let n=0,b=0;const P1=V3.parts,P2=V3.big;
   for(const q of f.parts){const isBig=!!q.kind,set=isBig?P2:P1,i=isBig?b:n;if(i>=set.n)continue;const k=q.life/q.max,[r,g,bl]=rgb(q.col);
-    set.pos[i*3]=q.x;set.pos[i*3+1]=Math.max(.03,q.y);set.pos[i*3+2]=q.z;set.col[i*4]=r;set.col[i*4+1]=g;set.col[i*4+2]=bl;set.col[i*4+3]=Math.min(1,k*1.6)*(isBig?.55:1);
+    set.pos[i*3]=q.x;set.pos[i*3+1]=Math.max(.03,q.y);set.pos[i*3+2]=q.z;set.col[i*4]=r;set.col[i*4+1]=g;set.col[i*4+2]=bl;set.col[i*4+3]=Math.min(1,k*1.6)*(isBig?.55:1)*(fp?clampN((Math.hypot(q.x-cp.x,q.y-cp.y,q.z-cp.z)-(isBig?1:.25))/(isBig?1.5:.5),0,1):1);
     if(isBig)b++;else n++}
   for(const [s,c] of [[P1,n],[P2,b]]){s.g.setDrawRange(0,c);s.g.attributes.position.needsUpdate=true;s.g.attributes.color.needsUpdate=true}}
 
@@ -1122,13 +1134,14 @@ function paintHud(a){const f=F,W=wrap.clientWidth,H=Math.round((21+view.top)*vie
     c.font=font;c.lineWidth=3;c.strokeStyle='rgba(0,0,0,.75)';c.strokeText(text,p[0],p[1]);c.fillStyle=col;c.fillText(text,p[0],p[1]);return p};
   label(f.boss,f.boss.name,'#ff6b6b','600 13px "Pretendard Variable",Pretendard,sans-serif');
   for(const s of f.summons)label(s,s.name,'#d9a0a0','12px "Pretendard Variable",Pretendard,sans-serif');
-  for(const p of f.players){const at=label(p,p.name,p===f.players[0]?'#f2c230':'#dfe3ea','600 12px "Pretendard Variable",Pretendard,sans-serif');
+  for(const p of f.players){if(V3.mode==='fp'&&p===f.players[0])continue;const at=label(p,p.name,p===f.players[0]?'#f2c230':'#dfe3ea','600 12px "Pretendard Variable",Pretendard,sans-serif');
     const fx=Object.entries(p.fx2).filter(([,v])=>v.until>f.tk).map(([k])=>k);if(at&&fx.length){c.font='12px "Pretendard Variable",Pretendard,sans-serif';c.fillStyle='#c9a6ff';c.fillText(fx.join(' '),at[0],at[1]-15)}
     if(at&&f.marks&&f.marking&&p===f.players[0])for(let i=0;i<3;i++){c.fillStyle=i<(f.marks.n||0)?C.TEAL:'rgba(255,255,255,.25)';c.beginPath();c.arc(at[0]-12+i*12,at[1]-30,4,0,Math.PI*2);c.fill()}}
   for(const w of f.props)if(w.type==='shrieker'&&w.hits){const p=proj(w.x,1,w.z,W,H);if(p){c.font='12px sans-serif';c.fillStyle='#fff';c.fillText(w.hits+'/3',p[0],p[1])}}
   for(const t of f.floats){const p=proj(t.x,t.y,t.z,W,H);if(!p)continue;c.globalAlpha=Math.min(1,t.life/10);c.font='700 15px "Pretendard Variable",Pretendard,sans-serif';c.lineWidth=3;c.strokeStyle='#000';c.strokeText(t.text,p[0],p[1]);c.fillStyle=t.col;c.fillText(t.text,p[0],p[1])}c.globalAlpha=1;
   if(f.dark>0){c.fillStyle=`rgba(0,0,0,${.55*Math.min(1,f.dark/20)})`;c.fillRect(0,0,W,H)}
   if(f.darken){const g=c.createRadialGradient(W/2,H/2,W*.3,W/2,H/2,W*.75);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.45)');c.fillStyle=g;c.fillRect(0,0,W,H)}
+  if(V3.mode==='fp')fpHud(c,W,H);
   hudTop(c,W,H)}
 // Boss bar, action bar, title and subtitles: the same lettering as the top view.
 function hudTop(c,W,H){const f=F,S=view.S,z=f.zone,bw=Math.min(W*.6,360),bx=(W-bw)/2;c.font='600 13px "Pretendard Variable",Pretendard,sans-serif';c.fillStyle='#fff';c.textAlign='center';
@@ -1138,48 +1151,60 @@ function hudTop(c,W,H){const f=F,S=view.S,z=f.zone,bw=Math.min(W*.6,360),bx=(W-b
   if(f.titleText&&f.tk-f.titleText.t<40){c.font=`800 ${Math.round(S*1.3)}px "Pretendard Variable",Pretendard,sans-serif`;c.lineWidth=4;c.strokeText(f.titleText.text,W/2,H*.45);c.fillStyle=f.titleText.col;c.fillText(f.titleText.text,W/2,H*.45)}
   const subs=f.subs.filter(s=>f.tk-s.t<40).slice(-4);c.font='12px "Pretendard Variable",Pretendard,sans-serif';c.textAlign='right';subs.forEach((s,i)=>{const y=H-S*.5-(subs.length-1-i)*16;c.fillStyle='rgba(0,0,0,.6)';const w=c.measureText(s.text).width+12;c.fillRect(W-8-w,y-12,w,16);c.fillStyle='#e8e8e8';c.fillText(s.text,W-14,y)});
   // The camera's own lettering.
-  c.textAlign='left';c.font='700 12px "Galmuri11",monospace';c.fillStyle='rgba(236,235,240,.85)';c.fillText(CAMS[V3.cam].name,12,S*1.9);
+  if(V3.mode==='fp')return;c.textAlign='left';c.font='700 12px "Galmuri11",monospace';c.fillStyle='rgba(236,235,240,.85)';c.fillText(CAMS[V3.cam].name,12,S*1.9);
   if(Math.floor(performance.now()/600)%2){c.fillStyle='#ff3b3b';c.beginPath();c.arc(16,S*1.9+14,4,0,Math.PI*2);c.fill()}c.fillStyle='rgba(236,235,240,.85)';c.fillText('REC  '+String(f.age).padStart(5,'0')+'틱',26,S*1.9+18)}
 
-function draw3d(a){if(!V3.ready||!F)return;aimCamera();syncBodies(a);syncProps(a);syncShots(a);syncParticles();paintFloor(a);V3.r.render(V3.scene,V3.camera);paintHud(a)}
+// First person: a crosshair, a red flash and a shake when P1 is hit, P1's own effects and marks.
+function fpHud(c,W,H){const f=F,p=f.players[0];if(!p)return;
+  if(p.dmg>V3.seenDmg+1e-6)V3.hurt=10;V3.seenDmg=p.dmg;
+  if(V3.hurt>0){const g=c.createRadialGradient(W/2,H/2,W*.25,W/2,H/2,W*.75);g.addColorStop(0,'rgba(255,40,40,0)');g.addColorStop(1,`rgba(255,40,40,${.035*V3.hurt})`);c.fillStyle=g;c.fillRect(0,0,W,H);V3.hurt-=.5}
+  c.fillStyle='rgba(255,255,255,.85)';c.fillRect(W/2-8,H/2-1,16,2);c.fillRect(W/2-1,H/2-8,2,16);
+  const S=view.S,fx=Object.entries(p.fx2).filter(([,v])=>v.until>f.tk).map(([k])=>k);c.textAlign='left';c.font='600 13px "Pretendard Variable",Pretendard,sans-serif';c.lineWidth=3;c.strokeStyle='rgba(0,0,0,.75)';
+  const line=(t,col,y)=>{c.strokeText(t,12,y);c.fillStyle=col;c.fillText(t,12,y)};
+  if(fx.length)line(fx.join(' '),'#c9a6ff',S*1.9+20);
+  if(f.marks&&f.marking)for(let i=0;i<3;i++){c.fillStyle=i<(f.marks.n||0)?C.TEAL:'rgba(255,255,255,.25)';c.beginPath();c.arc(W/2-12+i*12,H/2+22,4,0,Math.PI*2);c.fill()}
+  c.font='700 12px "Galmuri11",monospace';c.fillStyle='rgba(236,235,240,.85)';c.fillText('1인칭 · '+p.name,12,S*1.9)}
+
+function draw3d(a){if(!V3.ready||!F)return;aimCamera(a);syncBodies(a);syncProps(a);syncShots(a);syncParticles();paintFloor(a);V3.r.render(V3.scene,V3.camera);paintHud(a)}
 
 // ---- switching views and moving the camera ----
-function setView(v){V3.mode=v;const c3=v==='cctv';cv.hidden=c3;cv3.hidden=hud.hidden=!c3;wrap.classList.toggle('cctv',c3);
-  document.querySelectorAll('#views .chip').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===v));$('cams').hidden=!c3;
+function setView(v){if(!['top','cctv','fp'].includes(v))v='top';V3.mode=v;const c3=v!=='top';cv.hidden=c3;cv3.hidden=hud.hidden=!c3;wrap.classList.toggle('cctv',v==='cctv');if(v==='fp')faceBoss();
+  document.querySelectorAll('#views .chip').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===v));$('cams').hidden=v!=='cctv';
   try{localStorage.setItem('mcutil-boss-viewer-view',v)}catch(e){}
   if(c3){load3d().then(()=>{if(V3.ready){size3d();V3.floorTex.needsUpdate=true}})}}
 function setCam(i){V3.cam=i;V3.pan=V3.tilt=0;V3.zoom=DIST;document.querySelectorAll('#cams .chip[data-cam]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.cam===i))}
 $('views').addEventListener('click',e=>{const b=e.target.closest('.chip');if(b)setView(b.dataset.view)});
 $('cams').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;if(b.dataset.cam!=null)setCam(+b.dataset.cam);else setCam(V3.cam)});
 let look=null;
-cv3.addEventListener('pointerdown',e=>{wrap.focus();look={x:e.clientX,y:e.clientY,pan:V3.pan,tilt:V3.tilt,moved:false};cv3.setPointerCapture(e.pointerId)});
+cv3.addEventListener('pointerdown',e=>{wrap.focus();look={x:e.clientX,y:e.clientY,pan:V3.pan,tilt:V3.tilt,yaw:V3.fyaw,pitch:V3.fpitch,moved:false};cv3.setPointerCapture(e.pointerId)});
 cv3.addEventListener('pointermove',e=>{if(!look)return;const dx=e.clientX-look.x,dy=e.clientY-look.y;if(Math.abs(dx)+Math.abs(dy)>4)look.moved=true;
+  if(V3.mode==='fp'){V3.fyaw=look.yaw-dx*.006;V3.fpitch=clampN(look.pitch-dy*.006,-1.45,1.45);return}
   V3.pan=look.pan-dx*.006;V3.tilt=clampN(look.tilt+dy*.004,.25-PITCH,1.4-PITCH)});
 cv3.addEventListener('pointerup',e=>{const was=look;look=null;if(!was||was.moved||!F.wards)return;
   // A click on a sculk shrieker hits it, as in the top view.
   const r=cv3.getBoundingClientRect(),W=r.width,H=r.height;let best=null,bd=28;for(const wd of F.wards){if(!wd.alive)continue;const p=proj(wd.x,.3,wd.z,W,H);if(!p)continue;const d=Math.hypot(p[0]-(e.clientX-r.left),p[1]-(e.clientY-r.top));if(d<bd){bd=d;best=wd}}
   if(best)hitWard(best)});
 cv3.addEventListener('pointercancel',()=>look=null);
-cv3.addEventListener('dblclick',()=>setCam(V3.cam));
-cv3.addEventListener('wheel',e=>{if(document.activeElement!==wrap)return;e.preventDefault();V3.zoom=clampN(V3.zoom+Math.sign(e.deltaY)*1.5,12,38)},{passive:false});
+cv3.addEventListener('dblclick',()=>V3.mode==='fp'?faceBoss():setCam(V3.cam));
+cv3.addEventListener('wheel',e=>{if(V3.mode==='fp'||document.activeElement!==wrap)return;e.preventDefault();V3.zoom=clampN(V3.zoom+Math.sign(e.deltaY)*1.5,12,38)},{passive:false});
 
 function renderStatus(){const f=F;$('clock').textContent=`${f.age}틱 · ${(f.age/20).toFixed(1)}초 · ${({IDLE:f.finished()?'끝':'대기',TELEGRAPH:'예고',ACTIVE:'발동',RECOVER:'회복',STUNNED:'기절',PHASE:'페이즈 전환'})[f.state]}`;
   const segs=f.segs.filter(s=>s.s!=='IDLE'||s.end),total=Math.max(40,f.age-(segs[0]?.start||0));
   $('tl').innerHTML=segs.map(s=>{const len=(s.end||f.age)-s.start;if(len<=0)return'';const nm={TELEGRAPH:'예고',ACTIVE:'발동',RECOVER:'회복',STUNNED:'기절',PHASE:'전환',IDLE:'대기'}[s.s];return`<span class="${s.s}" style="width:${len/total*100}%" title="${nm} ${len}틱">${nm} ${len}</span>`}).join('');
   if(UI.logDirty){UI.logDirty=false;const el=$('log');el.innerHTML=UI.logs.map(l=>`<li class="${l.cls}"><b>${l.age}</b> ${l.text.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c])}</li>`).join('');el.scrollTop=el.scrollHeight}
-  const tot=f.players.map(p=>`${p.name} ${p.dmg.toFixed(1)}`).join(' · ');$('hint').textContent=tot&&f.players.some(p=>p.dmg>0)?'받은 피해 합계 '+tot:V3.mode==='cctv'?'끌어서 카메라 돌리기 · 두 번 눌러 초기화 · 방을 클릭한 뒤 휠로 확대, WASD 이동(카메라 기준)':'끌어서 배치 · 방을 클릭한 뒤 WASD 이동, 스페이스 점프, Shift 웅크리기'}
+  const tot=f.players.map(p=>`${p.name} ${p.dmg.toFixed(1)}`).join(' · ');$('hint').textContent=tot&&f.players.some(p=>p.dmg>0)?'받은 피해 합계 '+tot:V3.mode==='fp'?'끌어서 둘러보기 · 두 번 눌러 보스 보기 · 방을 클릭한 뒤 WASD 이동(보는 방향 기준), 스페이스 점프, Shift 웅크리기':V3.mode==='cctv'?'끌어서 카메라 돌리기 · 두 번 눌러 초기화 · 방을 클릭한 뒤 휠로 확대, WASD 이동(카메라 기준)':'끌어서 배치 · 방을 클릭한 뒤 WASD 이동, 스페이스 점프, Shift 웅크리기'}
 
 let lastStatus=0;
 function frame(now){const dt=Math.min(100,now-last);last=now;
   if(st.playing&&F){acc+=dt*st.speed;let n=0;while(acc>=50&&n<10){acc-=50;n++;control();F.tick();
     if(F.finished()){if(!waitEnd)waitEnd=F.tk+30;else if(F.tk>=waitEnd&&st.loop)start(false)}}}
-  (V3.mode==='cctv'?draw3d:draw)(st.playing?Math.min(1,acc/50):1);
+  (V3.mode!=='top'?draw3d:draw)(st.playing?Math.min(1,acc/50):1);
   if(now-lastStatus>100){lastStatus=now;renderStatus()}
   requestAnimationFrame(frame)}
 
 const WANT=BOSSES.findIndex(b=>b.id===QS.get('boss'));
 const VIEW=QS.get('view')||(()=>{try{return localStorage.getItem('mcutil-boss-viewer-view')}catch(e){}})();
-renderBosses();renderBoss();resize();if(VIEW==='cctv')setView('cctv');pickBoss(WANT>=0?WANT:Math.min(st.boss,BOSSES.length-1));
+renderBosses();renderBoss();resize();if(VIEW==='cctv'||VIEW==='fp')setView(VIEW);pickBoss(WANT>=0?WANT:Math.min(st.boss,BOSSES.length-1));
 // The site's boss page sizes its frame to the viewer.
 if(EMBED&&parent!==window){const tell=()=>parent.postMessage({type:'boss-viewer-height',h:document.documentElement.scrollHeight},'*');new ResizeObserver(tell).observe(document.body);tell()}
 document.fonts&&document.fonts.ready.then(()=>draw(1));

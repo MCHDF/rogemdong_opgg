@@ -26,8 +26,8 @@ MC 서버와 **같은 머신**에서 돌린다. 플러그인이 WAL 모드로 �
 - `/rankings?size=0..4&period=week` 파티 깊이 랭킹(깊이 → 회차 → 시간), 개인 최고 깊이
 - `/bosses` 보스 도감: 구간별 보스의 도전 수, 처치율, 평균·최단 처치 시간과 그 파티
 - `/bosses/{id}` 보스 한 명: 인원별·각성 기록, 가장 빠른 처치와 최근 도전, 패턴 뷰어
-- `/boss-viewer.html?boss={id}` 패턴 뷰어 단독 화면. 플러그인의 보스 패턴(`BossFight`·`Boss*`)을 자바스크립트로 옮긴 것이라 패턴 수치를 바꾸면 이 파일도 맞춰야 해요. `&embed`를 붙이면 머리말과 보스 목록을 숨기고 높이를 부모 창에 알려요. `&view=cctv`는 CCTV 보기로 열어요.
-- CCTV 보기는 `static/vendor/three-viewer.min.js`(Three.js 0.187.0에서 쓰는 클래스만 esbuild로 묶은 것, MIT, `three-LICENSE.txt`)로 그려요. 처음 CCTV를 누를 때만 받아요.
+- `/boss-viewer.html?boss={id}` 패턴 뷰어 단독 화면. 플러그인의 보스 패턴(`BossFight`·`Boss*`)을 자바스크립트로 옮긴 것이라 패턴 수치를 바꾸면 이 파일도 맞춰야 해요. `&embed`를 붙이면 머리말과 보스 목록을 숨기고 높이를 부모 창에 알려요. `&view=cctv`는 CCTV 보기, `&view=fp`는 P1의 1인칭 보기로 열어요.
+- CCTV·1인칭 보기는 `static/vendor/three-viewer.min.js`(Three.js 0.187.0에서 쓰는 클래스만 esbuild로 묶은 것, MIT, `three-LICENSE.txt`)로 그려요. 둘 중 하나를 처음 누를 때만 받아요.
 - `/players`, `/players/{이름}` 프로필: 깊이 추이, 무기, 보스별 기록, 자주 함께한 파티원, 판 목록
 - `/entries/{id}` 한 판: 파티원별 결과·무기·보상, 층별 보스 타임라인(진행 중인 판 포함)
 
