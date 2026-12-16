@@ -16,7 +16,7 @@
             @else
                 <h1>얼마나 깊이 내려갔나요?</h1>
             @endif
-            <p class="lede">끝난 ${Fmt.number(descent.total())}판 가운데 가장 깊이 간 기록은 D${totals.bestDepth()}이에요. 오른쪽 기둥은 각 깊이까지 살아서 내려간 판의 비율이에요.</p>
+            <p class="lede">끝난 ${Fmt.number(descent.total())}판을 땅 아래 깊이별로 쌓았어요. 막대는 그 깊이까지 내려간 판의 비율이고, 점선이 절반이에요.</p>
             <dl class="stats">
                 <div><dt>전체 판</dt><dd>${Fmt.number(totals.entries())}</dd></div>
                 <div><dt>이번 주</dt><dd>${Fmt.number(totals.entriesThisWeek())}</dd></div>
@@ -25,30 +25,35 @@
                 <div><dt>참여 인원</dt><dd>${Fmt.number(totals.players())}</dd></div>
             </dl>
         </div>
-        <figure class="shaft" aria-label="깊이별 도달 비율">
-            <div class="ground" aria-hidden="true"></div>
-            <div class="cols-chart">
-                @for(var st : descent.steps())
-                    <div class="col z-${st.zone().css} ${st.depth() == descent.halfDepth() ? "half" : ""}"
-                         style="--v:${Math.max(2, Math.round(st.share() * 1000) / 10.0)}%"
-                         title="D${st.depth()} · ${Fmt.percent(st.share())} (${Fmt.number(st.reached())}판)">
-                        <span class="bar"></span>
-                        @if(st.labeled())<span class="pct">${Fmt.percent(st.share())}</span>@endif
+        <figure class="strata" aria-label="깊이별 도달 비율">
+            <div class="strata-row ground" aria-hidden="true">
+                <span class="track"><span class="mid">50%</span></span>
+            </div>
+            @for(var zone : Names.Zone.values())
+                !{var rows = descent.steps(zone);}
+                @if(!rows.isEmpty())
+                    <div class="stratum z-${zone.css}">
+                        <p class="stratum-name"><b>${zone.label}</b><span>${zone.range}</span></p>
+                        @for(var st : rows)
+                            <div class="strata-row ${st.depth() == descent.halfDepth() ? "half" : ""}"
+                                 title="D${st.depth()}${st.andDeeper() ? " 이상" : ""}까지 ${Fmt.number(st.reached())}판 (${Fmt.percent(st.share())})">
+                                <span class="d">${st.label()}</span>
+                                <span class="track"><span class="bar" style="width:${st.width()}%"></span></span>
+                                <span class="pct">${Fmt.percent(st.share())}</span>
+                                <span class="n">${Fmt.number(st.reached())}판</span>
+                            </div>
+                        @endfor
                     </div>
-                @endfor
-            </div>
-            <div class="axis">
-                @for(var st : descent.steps())
-                    <span>@if(st.labeled())D${st.depth()}@endif</span>
-                @endfor
-            </div>
-            <div class="zones">
-                @for(var zone : Names.Zone.values())
-                    @if(descent.span(zone) > 0)
-                        <span class="z-${zone.css}" style="flex:${descent.span(zone)}">${zone.label}</span>
-                    @endif
-                @endfor
-            </div>
+                @endif
+            @endfor
+            <p class="strata-key">
+                <span><b>D7</b><span>한 판에서 내려간 층 수예요. 회차가 바뀌어도 이어서 세요.</span></span>
+                <span><b>44%</b><span>그 층까지 내려간 판의 비율이에요.<span class="n-key"> 옆의 숫자는 판 수예요.</span></span></span>
+            </p>
+            <figcaption>
+                @if(descent.halfDepth() > 0)<span><i class="half-key z-${Names.Zone.of(descent.halfDepth()).css}"></i>D${descent.halfDepth()}부터 절반 아래</span>@endif
+                <span>가장 깊은 기록 D${descent.deepest()}</span>
+            </figcaption>
         </figure>
     </section>
 

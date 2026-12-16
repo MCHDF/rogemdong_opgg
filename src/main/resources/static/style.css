@@ -107,34 +107,64 @@ main.wrap { padding-top: 44px; padding-bottom: 72px; }
 .stats dt { color: var(--dim); font-size: 13px; }
 .stats dd { margin: 2px 0 0; font-family: var(--pixel); font-weight: 700; font-size: 24px; line-height: 1.2; }
 
-.shaft {
-    margin: 0; padding: 0 16px 14px;
+/* The descent as a cut through the ground: one row per depth, zones as strata. */
+.strata {
+    --cols: 92px 40px minmax(0, 1fr) 48px 58px;
+    margin: 0; padding-bottom: 12px;
     background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden;
 }
-.ground {
-    height: 22px; margin: 0 -16px;
+.strata-row { display: grid; grid-template-columns: var(--cols); align-items: center; column-gap: 10px; height: 23px; padding-right: 14px; }
+.strata-row.ground {
+    height: 24px;
     /* Grass on dirt, drawn as 6px blocks. */
     background:
         linear-gradient(180deg, #5fae4e 0 8px, #4a8c3c 8px 10px, transparent 10px),
         repeating-linear-gradient(90deg, #7a5537 0 6px, #6b4a30 6px 12px, #85603f 12px 18px);
     box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .35);
 }
-.cols-chart { display: flex; align-items: flex-start; gap: 3px; height: clamp(200px, 26vw, 290px); }
-.col { position: relative; flex: 1; height: 100%; display: flex; flex-direction: column; }
-.col .bar {
-    display: block; height: var(--v);
-    background:
-        repeating-linear-gradient(180deg, transparent 0 9px, rgba(0, 0, 0, .22) 9px 10px),
-        linear-gradient(90deg, color-mix(in srgb, var(--c) 82%, #fff), var(--c) 45%, color-mix(in srgb, var(--c) 70%, #000));
-    box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .25);
+.strata-row.ground .track { grid-column: 3; height: 100%; background: none; }
+.strata-row .mid {
+    position: absolute; left: 50%; bottom: 3px; transform: translateX(-50%);
+    font-family: var(--pixel); font-weight: 700; font-size: 11px; line-height: 1; color: var(--text);
+    background: #3b6e30; padding: 2px 4px;
 }
-.col.half .bar { outline: 2px solid var(--text); outline-offset: -2px; }
-.col:hover .bar { filter: brightness(1.15); }
-.col .pct { margin-top: 6px; font-family: var(--pixel); font-size: 12px; color: var(--soft); text-align: center; white-space: nowrap; }
-.axis { display: flex; gap: 3px; margin-top: 8px; border-top: 1px solid var(--line); padding-top: 6px; }
-.axis span { flex: 1; font-family: var(--pixel); font-size: 12px; color: var(--dim); text-align: center; white-space: nowrap; overflow: visible; }
-.zones { display: flex; gap: 3px; margin-top: 8px; }
-.zones span { color: var(--c); font-size: 12px; font-weight: 600; border-top: 3px solid var(--c); padding-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Each zone is a layer of rock: tinted by its colour, darker the deeper it lies. */
+.stratum { position: relative; display: grid; padding: 4px 0; background: color-mix(in srgb, var(--c) var(--tint, 7%), transparent); }
+.stratum + .stratum { border-top: 1px solid color-mix(in srgb, var(--c) 28%, transparent); }
+.stratum.z-middle { --tint: 6%; }
+.stratum.z-deep { --tint: 6%; background-color: color-mix(in srgb, var(--c) 6%, #15141a); }
+.stratum.z-abyss { --tint: 7%; background-color: color-mix(in srgb, var(--c) 7%, #110f14); }
+.stratum-name {
+    position: absolute; left: 0; top: 0; bottom: 0; width: 92px; margin: 0; padding: 7px 0 0 14px;
+    box-shadow: inset 3px 0 0 var(--c);
+    display: flex; flex-direction: column; gap: 1px; font-size: 13px; line-height: 1.2;
+}
+.stratum-name b { color: var(--c); font-weight: 700; }
+.stratum-name span { color: var(--dim); font-family: var(--pixel); font-size: 11px; }
+.strata-row .d { grid-column: 2; font-family: var(--pixel); font-weight: 700; font-size: 12px; color: var(--c); }
+.strata-row .track { position: relative; height: 13px; background: rgba(0, 0, 0, .28); }
+/* The half line runs through every track, so it lines up exactly with the 50% mark. */
+.strata-row .track::after { content: ""; position: absolute; top: -6px; bottom: -6px; left: 50%; border-left: 2px dashed rgba(236, 235, 240, .4); pointer-events: none; }
+.strata-row.ground .track::after { top: auto; bottom: 0; height: 2px; }
+.strata-row .bar {
+    display: block; height: 100%; min-width: 3px;
+    /* Blocks of ore: a seam every 10px, lit top, shaded bottom. */
+    background:
+        repeating-linear-gradient(90deg, transparent 0 9px, rgba(0, 0, 0, .22) 9px 10px),
+        linear-gradient(180deg, color-mix(in srgb, var(--c) 78%, #fff), var(--c) 40%, color-mix(in srgb, var(--c) 72%, #000));
+}
+.strata-row .pct { font-family: var(--pixel); font-weight: 700; font-size: 12px; color: var(--soft); text-align: right; }
+.strata-row .n { font-size: 12px; color: var(--dim); text-align: right; white-space: nowrap; }
+.strata-row:not(.ground):hover { background: rgba(255, 255, 255, .04); }
+.strata-row:not(.ground):hover .bar { filter: brightness(1.15); }
+.strata-row.half .bar { outline: 2px solid var(--text); outline-offset: -2px; }
+.strata-row.half .pct { color: var(--text); }
+.strata figcaption { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 8px 14px 0 106px; font-size: 13px; color: var(--dim); }
+.strata figcaption span { display: inline-flex; align-items: center; gap: 6px; }
+.strata-key { display: grid; gap: 4px; margin: 12px 14px 0 106px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; color: var(--soft); }
+.strata-key > span { display: grid; grid-template-columns: 44px minmax(0, 1fr); }
+.strata-key b { font-family: var(--pixel); font-size: 12px; color: var(--text); }
+.half-key { width: 14px; height: 9px; outline: 2px solid var(--text); outline-offset: -2px; background: var(--c); }
 
 /* ---- depth badge ---- */
 .depth {
@@ -332,7 +362,13 @@ main.wrap { padding-top: 44px; padding-bottom: 72px; }
     .records { grid-template-columns: minmax(0, 1fr); }
     .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .stats dd { font-size: 20px; }
-    .col .pct { display: none; }
+    .strata { --cols: 64px 36px minmax(0, 1fr) 42px; }
+    .strata-row { column-gap: 8px; padding-right: 10px; }
+    .strata-row .n { display: none; }
+    .stratum-name { width: 64px; padding-left: 10px; font-size: 12px; }
+    .strata figcaption { padding-left: 10px; }
+    .strata-key { margin-left: 10px; }
+    .n-key { display: none; }
     .entry-row { grid-template-columns: 56px 50px minmax(0, 1fr); }
     .entry-row .runs, .entry-row .meta { display: none; }
     .fight .size, .fight .awakened { display: none; }

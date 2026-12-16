@@ -10,14 +10,17 @@ import java.util.Map;
 public final class Names {
 
     public enum Zone {
-        SHALLOW("얕은 곳", "shallow"), MIDDLE("중간", "middle"), DEEP("깊은 곳", "deep"), ABYSS("심연", "abyss");
+        SHALLOW("얕은 곳", "shallow", "D1~2"), MIDDLE("중간", "middle", "D3~4"),
+        DEEP("깊은 곳", "deep", "D5~8"), ABYSS("심연", "abyss", "D9~");
 
         public final String label;
         public final String css;
+        public final String range;
 
-        Zone(String label, String css) {
+        Zone(String label, String css, String range) {
             this.label = label;
             this.css = css;
+            this.range = range;
         }
 
         /** Depth.Zone of the plugin: D1~2, D3~4, D5~8, D9~. */

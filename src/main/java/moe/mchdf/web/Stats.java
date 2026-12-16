@@ -35,6 +35,9 @@ public final class Stats {
                 (int) db.count("SELECT COALESCE(MAX(max_depth), 0) FROM entries WHERE ended_at IS NOT NULL"));
     }
 
+    /** Rows of the descent chart before the tail is folded into one "D{n}+" row. */
+    private static final int DESCENT_ROWS = 20;
+
     /** The share of finished entries that reached each depth, from D1 down to the record. */
     public Descent descent() {
         Map<Integer, Long> ended = new HashMap<>();
@@ -47,15 +50,15 @@ public final class Stats {
         List<Step> steps = new ArrayList<>();
         int half = 0;
         long reached = total;
-        for (int depth = 1; depth <= deepest; depth++) {
+        // A very deep record would make the chart too tall: the last row then stands for every depth below it.
+        int rows = Math.min(deepest, DESCENT_ROWS);
+        for (int depth = 1; depth <= rows; depth++) {
             double share = (double) reached / total;
             if (half == 0 && share < 0.5) half = depth;
-            // Label the first depth of each zone and the record, so the chart reads without a y axis.
-            boolean labeled = depth == 1 || depth == 3 || depth == 5 || depth == 9 || depth == deepest;
-            steps.add(new Step(depth, reached, share, labeled));
+            steps.add(new Step(depth, reached, share, depth == rows && deepest > rows));
             reached -= ended.getOrDefault(depth, 0L);
         }
-        return new Descent(steps, total, half);
+        return new Descent(steps, total, half, deepest);
     }
 
     /** The stored skin PNG of a player, or null. */

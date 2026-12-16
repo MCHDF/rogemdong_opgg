@@ -58,17 +58,29 @@ public final class Model {
     }
 
     /** One depth of the descent chart: how many finished entries got at least this deep. */
-    public record Step(int depth, long reached, double share, boolean labeled) {
+    public record Step(int depth, long reached, double share, boolean andDeeper) {
         public Names.Zone zone() {
             return Names.Zone.of(depth);
         }
+
+        public String label() {
+            return "D" + depth + (andDeeper ? "+" : "");
+        }
+
+        /** Bar width in percent, never so thin that a reached depth disappears. */
+        public double width() {
+            return Math.max(0.8, Math.round(share * 1000) / 10.0);
+        }
     }
 
-    /** How deep finished entries got. halfDepth is the first depth fewer than half of them reached, 0 if none. */
-    public record Descent(List<Step> steps, long total, int halfDepth) {
-        /** Columns each zone spans in the chart, in zone order, for the legend under it. */
-        public long span(Names.Zone zone) {
-            return steps.stream().filter(s -> s.zone() == zone).count();
+    /**
+     * How deep finished entries got. halfDepth is the first depth fewer than half of them reached, 0 if none;
+     * deepest is the record, which can be below the last row.
+     */
+    public record Descent(List<Step> steps, long total, int halfDepth, int deepest) {
+        /** The rows of one zone, top to bottom. */
+        public List<Step> steps(Names.Zone zone) {
+            return steps.stream().filter(s -> s.zone() == zone).toList();
         }
     }
 
