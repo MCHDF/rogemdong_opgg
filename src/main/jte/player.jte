@@ -9,6 +9,7 @@
 @param List<Count> weapons
 @param List<PlayerBoss> bosses
 @param List<Partner> partners
+@param List<PlayerPower> powers
 @param List<Entry> recent
 @param EntryPage list
 !{var p = profile.player();
@@ -75,6 +76,14 @@
                     </div>
                 @endfor
             </div>
+            @if(!powers.isEmpty())
+                <h2 class="section-title">자주 고른 파워업</h2>
+                <ol class="rank-list card">
+                    @for(var pw : powers)
+                        <li>@template.tag.power(power = pw.power())<span class="dim">${pw.entries()}판 · ${Fmt.percent((double) pw.entries() / Math.max(1, profile.entries()))}</span></li>
+                    @endfor
+                </ol>
+            @endif
             <h2 class="section-title">자주 함께한 파티원</h2>
             <ol class="rank-list card">
                 @for(var pt : partners)

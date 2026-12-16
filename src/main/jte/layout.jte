@@ -30,6 +30,7 @@
             <a href="/" class="${"home".equals(nav) ? "on" : ""}">홈</a>
             <a href="/rankings" class="${"rankings".equals(nav) ? "on" : ""}">랭킹</a>
             <a href="/bosses" class="${"bosses".equals(nav) ? "on" : ""}">보스</a>
+            <a href="/powers" class="${"powers".equals(nav) ? "on" : ""}">파워업</a>
             <a href="/players" class="${"players".equals(nav) ? "on" : ""}">플레이어</a>
         </nav>
         <form class="search" action="/players" method="get">

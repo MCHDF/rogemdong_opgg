@@ -1,9 +1,11 @@
 @import java.util.List
+@import java.util.Map
 @import moe.mchdf.web.Model.*
 @import moe.mchdf.web.Names
 @import moe.mchdf.web.Fmt
 @param Entry entry
 @param List<Fight> fights
+@param Map<String, Build> builds
 @template.layout(title = "판 #" + entry.id(), nav = "", content = @`
     <section class="entry-head">
         <div>
@@ -43,6 +45,42 @@
         @endfor
         </tbody>
     </table>
+
+    @if(!builds.isEmpty())
+        <h2 class="section-title">파워업</h2>
+        <div class="builds">
+            @for(var m : entry.members())
+                !{var b = builds.get(m.player().uuid());}
+                <article class="card build">
+                    <header>
+                        @template.tag.player(player = m.player(), size = 24)
+                        <span class="dim">${b == null ? 0 : b.total()}개 고름</span>
+                    </header>
+                    @if(b == null)
+                        <p class="dim">고른 파워업이 없어요.</p>
+                    @else
+                        <div class="power-list">
+                            @for(var st : b.stacks())@template.tag.power(power = st.power(), count = st.count(), maxed = st.maxed())@endfor
+                        </div>
+                        @if(!m.combos().isEmpty())
+                            <div class="combos">
+                                @for(var c : m.combos())<span class="combo" title="${c.text()}">조합 · ${c.name()}</span>@endfor
+                            </div>
+                        @endif
+                        <details class="picks">
+                            <summary>고른 순서</summary>
+                            <ol>
+                                @for(var g : b.byDepth())
+                                    <li><span class="pick-depth z-${Names.Zone.of(g.depth()).css}">D${g.depth()}</span>
+                                        <span class="pick-row">@for(var pk : g.picks())<span class="pick"><i>${Names.pickSource(pk.source())}</i>@template.tag.power(power = pk.power())</span>@endfor</span></li>
+                                @endfor
+                            </ol>
+                        </details>
+                    @endif
+                </article>
+            @endfor
+        </div>
+    @endif
 
     <h2 class="section-title">층별 보스</h2>
     <ol class="timeline">

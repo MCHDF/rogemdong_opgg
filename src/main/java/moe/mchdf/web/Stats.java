@@ -18,9 +18,18 @@ public final class Stats {
             "e.id, e.started_at, e.ended_at, e.party_size, e.outcome, e.runs_cleared, e.max_depth";
 
     private final Db db;
+    /** Whether the plugin's file records power-ups yet: older files have neither the table nor the column. */
+    private final boolean powers;
+    private final boolean combos;
 
     public Stats(Db db) {
         this.db = db;
+        this.powers = db.count("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'entry_powers'") > 0;
+        this.combos = db.count("SELECT COUNT(*) FROM pragma_table_info('entry_players') WHERE name = 'combos'") > 0;
+    }
+
+    public boolean hasPowers() {
+        return powers;
     }
 
     // ---- home ----
@@ -322,6 +331,122 @@ public final class Stats {
                         rs.getString("result"), rs.getLong("started_at"), rs.getLong("duration_ms")), entryId);
     }
 
+    // ---- power-ups ----
+
+    /** What each player of an entry took, by UUID. Empty when the file has no power-ups. */
+    public Map<String, Build> builds(long entryId) {
+        Map<String, List<Pick>> picks = new LinkedHashMap<>();
+        if (powers) {
+            db.list("SELECT uuid, seq, depth, power, source FROM entry_powers WHERE entry_id = ? ORDER BY uuid, seq",
+                    rs -> picks.computeIfAbsent(rs.getString("uuid"), k -> new ArrayList<>()).add(new Pick(
+                            rs.getInt("seq"), rs.getInt("depth"), Names.power(rs.getString("power")),
+                            rs.getString("source"))), entryId);
+        }
+        Map<String, Build> out = new HashMap<>();
+        picks.forEach((uuid, list) -> {
+            Map<Names.Power, Integer> counts = new LinkedHashMap<>();
+            for (Pick pick : list) counts.merge(pick.power(), 1, Integer::sum);
+            List<PowerStack> stacks = counts.entrySet().stream().map(e -> new PowerStack(e.getKey(), e.getValue()))
+                    .sorted(java.util.Comparator.comparingInt((PowerStack st) -> st.power().rarity().rank())
+                            .thenComparing(PowerStack::count, java.util.Comparator.reverseOrder()))
+                    .toList();
+            out.put(uuid, new Build(stacks, list));
+        });
+        return out;
+    }
+
+    /** The power-ups a player ended entries with most often. */
+    public List<PlayerPower> playerPowers(PlayerRef p, int limit) {
+        if (!powers) return List.of();
+        return db.list("""
+                SELECT power, COUNT(DISTINCT entry_id) AS entries, COUNT(*) AS stacks
+                FROM entry_powers WHERE uuid = ? GROUP BY power ORDER BY entries DESC, stacks DESC LIMIT ?""",
+                rs -> new PlayerPower(Names.power(rs.getString("power")), rs.getLong("entries"), rs.getLong("stacks")),
+                p.uuid(), limit);
+    }
+
+    /** Every power-up and combo over the finished entries of every player. */
+    public PowerTable powers(PowerOrder order) {
+        record Base(long n, double depth, double ret) {
+        }
+        Base base = db.one("""
+                SELECT COUNT(*) AS n, COALESCE(AVG(depth), 0) AS depth, COALESCE(AVG(result = 'return'), 0) AS ret
+                FROM entry_players WHERE result IS NOT NULL""",
+                rs -> new Base(rs.getLong("n"), rs.getDouble("depth"), rs.getDouble("ret")));
+        Map<String, PowerStat> found = new HashMap<>();
+        long picks = 0;
+        if (powers) {
+            picks = db.count("SELECT COUNT(*) FROM entry_powers");
+            db.list("""
+                    WITH held AS (
+                        SELECT ep.entry_id, ep.uuid, pw.power, COUNT(*) AS stacks, MIN(pw.depth) AS first,
+                               ep.depth, ep.result
+                        FROM entry_powers pw JOIN entry_players ep ON ep.entry_id = pw.entry_id AND ep.uuid = pw.uuid
+                        WHERE ep.result IS NOT NULL GROUP BY ep.entry_id, ep.uuid, pw.power)
+                    SELECT power, COUNT(*) AS holders, AVG(stacks) AS stacks, AVG(first) AS first, AVG(depth) AS depth,
+                           AVG(result = 'return') AS ret
+                    FROM held GROUP BY power""", rs -> {
+                Names.Power power = Names.power(rs.getString("power"));
+                long holders = rs.getLong("holders");
+                found.put(power.id(), new PowerStat(power, holders, base.n() == 0 ? 0 : (double) holders / base.n(),
+                        rs.getDouble("stacks"), rs.getDouble("first"), rs.getDouble("depth"), rs.getDouble("ret")));
+                return null;
+            });
+        }
+        List<PowerStat> rows = new ArrayList<>();
+        for (Names.Power power : Names.POWERS.values()) {
+            rows.add(found.getOrDefault(power.id(), new PowerStat(power, 0, 0, 0, null, null, 0)));
+        }
+        for (PowerStat stat : found.values()) {
+            if (!Names.POWERS.containsKey(stat.power().id())) rows.add(stat);
+        }
+        java.util.Comparator<PowerStat> by = switch (order) {
+            case CATEGORY -> null;
+            case RATE -> java.util.Comparator.comparingDouble(PowerStat::rate).reversed();
+            case DEPTH -> java.util.Comparator.comparing((PowerStat st) -> st.depth() == null ? -1 : st.depth()).reversed();
+            case RETURN -> java.util.Comparator.comparing((PowerStat st) -> st.holders() == 0 ? -1 : st.returnRate()).reversed();
+        };
+        if (by != null) rows.sort(by);
+
+        List<ComboStat> comboRows = new ArrayList<>();
+        for (Names.Combo combo : Names.COMBOS.values()) {
+            if (!combos) {
+                comboRows.add(new ComboStat(combo, 0, 0, null, 0));
+                continue;
+            }
+            comboRows.add(db.one("""
+                    SELECT COUNT(*) AS n, AVG(depth) AS depth, COALESCE(AVG(result = 'return'), 0) AS ret
+                    FROM entry_players WHERE result IS NOT NULL AND ',' || combos || ',' LIKE ?""", rs -> {
+                long n = rs.getLong("n");
+                return new ComboStat(combo, n, base.n() == 0 ? 0 : (double) n / base.n(),
+                        n == 0 ? null : rs.getDouble("depth"), rs.getDouble("ret"));
+            }, "%," + combo.id() + ",%"));
+        }
+        return new PowerTable(base.n(), base.depth(), base.ret(), picks, rows, comboRows, order);
+    }
+
+    /** What the power-up table can be sorted by. */
+    public enum PowerOrder {
+        CATEGORY("category", "분류"), RATE("rate", "보유율"), DEPTH("depth", "평균 깊이"), RETURN("return", "귀환율");
+
+        public final String key;
+        public final String label;
+
+        PowerOrder(String key, String label) {
+            this.key = key;
+            this.label = label;
+        }
+
+        public String link() {
+            return this == CATEGORY ? "/powers" : "/powers?sort=" + key;
+        }
+
+        public static PowerOrder of(String key) {
+            for (PowerOrder o : values()) if (o.key.equals(key)) return o;
+            return CATEGORY;
+        }
+    }
+
     // ---- mapping ----
 
     private static Entry entry(ResultSet rs) throws SQLException {
@@ -348,11 +473,17 @@ public final class Stats {
             members.computeIfAbsent(rs.getLong("entry_id"), k -> new ArrayList<>()).add(new Member(
                     player(rs), rs.getString("result"), rs.getInt("depth"), rs.getInt("runs_cleared"),
                     rs.getInt("downs"), rs.getString("weapon"), weaponTier, rs.getInt("seals"),
-                    rs.getInt("upper_seals"), rs.getInt("feathers")));
+                    rs.getInt("upper_seals"), rs.getInt("feathers"), combos ? combos(rs.getString("combos")) : List.of()));
             return null;
         });
         return entries.stream().map(e -> new Entry(e.id(), e.startedAt(), e.endedAt(), e.partySize(), e.outcome(),
                 e.runsCleared(), e.maxDepth(), members.getOrDefault(e.id(), List.of()))).toList();
+    }
+
+    private static List<Names.Combo> combos(String stored) {
+        if (stored == null || stored.isBlank()) return List.of();
+        return java.util.Arrays.stream(stored.split(",")).map(String::trim).filter(id -> !id.isEmpty())
+                .map(Names::combo).toList();
     }
 
     private Map<Long, List<PlayerRef>> partiesOf(List<Long> entryIds) {

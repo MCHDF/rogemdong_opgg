@@ -28,8 +28,9 @@ MC 서버와 **같은 머신**에서 돌린다. 플러그인이 WAL 모드로 �
 - `/bosses/{id}` 보스 한 명: 인원별·각성 기록, 가장 빠른 처치와 최근 도전, 패턴 뷰어
 - `/boss-viewer.html?boss={id}` 패턴 뷰어 단독 화면. 플러그인의 보스 패턴(`BossFight`·`Boss*`)을 자바스크립트로 옮긴 것이라 패턴 수치를 바꾸면 이 파일도 맞춰야 해요. `&embed`를 붙이면 머리말과 보스 목록을 숨기고 높이를 부모 창에 알려요. `&view=cctv`는 CCTV 보기, `&view=fp`는 P1의 1인칭 보기로 열어요.
 - CCTV·1인칭 보기는 `static/vendor/three-viewer.min.js`(Three.js 0.187.0에서 쓰는 클래스만 esbuild로 묶은 것, MIT, `three-LICENSE.txt`)로 그려요. 둘 중 하나를 처음 누를 때만 받아요.
-- `/players`, `/players/{이름}` 프로필: 깊이 추이, 무기, 보스별 기록, 자주 함께한 파티원, 판 목록
-- `/entries/{id}` 한 판: 파티원별 결과·무기·보상, 층별 보스 타임라인(진행 중인 판 포함)
+- `/powers?sort=category|rate|depth|return` 파워업 33종과 조합 6종: 끝난 판 중 보유율, 평균 개수, 처음 고른 깊이, 가진 판의 평균 깊이·귀환율
+- `/players`, `/players/{이름}` 프로필: 깊이 추이, 무기, 자주 고른 파워업, 보스별 기록, 자주 함께한 파티원, 판 목록
+- `/entries/{id}` 한 판: 파티원별 결과·무기·보상, 파워업(최종 빌드·조합·깊이별 고른 순서), 층별 보스 타임라인(진행 중인 판 포함)
 
 ## 데이터 계약 — `src/main/resources/schema.sql`
 
@@ -41,12 +42,16 @@ MC 서버와 **같은 머신**에서 돌린다. 플러그인이 WAL 모드로 �
 | `entries` | 입장 때 한 줄 INSERT(`ended_at` NULL), 판이 끝날 때 결과·회차·최대 깊이 UPDATE |
 | `entry_players` | 입장 때 INSERT, 그 플레이어가 나갈 때(`finish`) 결과·깊이·무기·보상 UPDATE |
 | `boss_fights` | 보스 처치 또는 전멸 때 INSERT |
+| `entry_powers` | 파워업을 하나 받을 때마다 INSERT(중첩 하나에 한 줄). `seq`는 판 안에서 그 플레이어의 1, 2, 3… |
+| `entry_players.combos` | 조합이 켜지거나 꺼질 때(`PowerState.combos`가 바뀔 때) 켜진 조합 이름을 소문자로, 쉼표로 이어 UPDATE |
 
 플러그인 구현 시 주의:
 - `DungeonRun.id`는 슬롯 번호라 재사용된다 → `entries.id`(AUTOINCREMENT)를 `DungeonRun`에 따로 들고 있을 것.
 - 쓰기는 `ShopStore`처럼 단일 백그라운드 스레드에서(메인 스레드 DB 입출력 금지). `PRAGMA journal_mode = WAL`.
 - 판 상태는 재시작을 넘기지 않으므로, 시작 시 `ended_at IS NULL`인 판은 `abandon`으로 닫는다.
-- `Names.java`의 보스·무기·단계 이름표는 플러그인 `BossType`·`WeaponFamily`·`WeaponSpec`을 옮긴 것 → 보스를 추가하면 함께 고친다.
+- `Names.java`의 보스·무기·단계·파워업·조합 이름표는 플러그인 `BossType`·`WeaponFamily`·`WeaponSpec`·`PowerType`·`PowerCombo`를 옮긴 것 → 하나를 추가하면 함께 고친다.
+- 파워업 기록을 넣을 자리: `PowerModule`에서 고른 파워업이 `PowerState.counts`에 더해지는 곳(제단·보물방·층·회차·보스 보상의 `openPick` 선택, 상점 구매 모두). `source`는 `PickSpec.key`의 앞부분으로 정한다: `power:floor:` → `floor`, `power:run:` → `run`, `boss:` → `boss`, `altar:` → `altar`, 보물방 → `treasure`, 상점 → `shop`. `power`는 `PowerType.id`, `combos`는 `PowerCombo.name().toLowerCase()`.
+- 예전 `dungeon.db`에 `entry_powers` 테이블이나 `combos` 열이 없어도 사이트는 열린다(파워업 칸만 비어 보인다). 기존 파일에는 플러그인이 `ALTER TABLE entry_players ADD COLUMN combos TEXT`를 한 번 실행해야 한다.
 
 ## 플레이어 머리
 

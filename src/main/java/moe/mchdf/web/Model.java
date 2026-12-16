@@ -26,7 +26,8 @@ public final class Model {
     }
 
     public record Member(PlayerRef player, String result, int depth, int runsCleared, int downs,
-                         String weapon, Integer weaponTier, int seals, int upperSeals, int feathers) {
+                         String weapon, Integer weaponTier, int seals, int upperSeals, int feathers,
+                         List<Names.Combo> combos) {
     }
 
     public record Entry(long id, long startedAt, Long endedAt, int partySize, String outcome,
@@ -170,6 +171,62 @@ public final class Model {
     }
 
     public record Partner(PlayerRef player, long together) {
+    }
+
+    // ---- power-ups ----
+
+    /** One power-up a player ended with, and how many of it. */
+    public record PowerStack(Names.Power power, int count) {
+        public boolean maxed() {
+            return count >= power.max();
+        }
+    }
+
+    /** One power-up taken, in the order of the entry. */
+    public record Pick(int seq, int depth, Names.Power power, String source) {
+    }
+
+    /** The picks of one depth, for the "taken in order" list. */
+    public record PickGroup(int depth, List<Pick> picks) {
+    }
+
+    /** What one player took in one entry: the final stacks (rarest first) and the picks in order. */
+    public record Build(List<PowerStack> stacks, List<Pick> picks) {
+        public List<PickGroup> byDepth() {
+            List<PickGroup> out = new java.util.ArrayList<>();
+            for (Pick pick : picks) {
+                if (out.isEmpty() || out.getLast().depth() != pick.depth()) {
+                    out.add(new PickGroup(pick.depth(), new java.util.ArrayList<>()));
+                }
+                out.getLast().picks().add(pick);
+            }
+            return out;
+        }
+
+        public int total() {
+            return picks.size();
+        }
+    }
+
+    /** How often a player ended an entry holding a power-up. */
+    public record PlayerPower(Names.Power power, long entries, long stacks) {
+    }
+
+    /**
+     * One power-up over every finished entry of every player: how many held it at the end (rate of all), its
+     * average stacks, the average depth it was first taken on, and how deep and how often to the exit its
+     * holders went.
+     */
+    public record PowerStat(Names.Power power, long holders, double rate, double stacks, Double firstDepth,
+                            Double depth, double returnRate) {
+    }
+
+    public record ComboStat(Names.Combo combo, long holders, double rate, Double depth, double returnRate) {
+    }
+
+    /** The power-up page: the base all rates are of, the rows in the chosen order and the combos. */
+    public record PowerTable(long base, double baseDepth, double baseReturn, long picks, List<PowerStat> rows,
+                             List<ComboStat> combos, Stats.PowerOrder order) {
     }
 
     private Model() {

@@ -56,6 +56,7 @@ public final class App {
             config.routes.get("/rankings", app::rankings);
             config.routes.get("/bosses", app::bosses);
             config.routes.get("/bosses/{id}", app::boss);
+            config.routes.get("/powers", app::powers);
             config.routes.get("/players", app::players);
             config.routes.get("/players/{name}", app::player);
             config.routes.get("/entries/{id}", app::entry);
@@ -97,6 +98,10 @@ public final class App {
         render(ctx, "bosses.jte", Map.of("bosses", stats.bosses()));
     }
 
+    private void powers(Context ctx) {
+        render(ctx, "powers.jte", Map.of("t", stats.powers(Stats.PowerOrder.of(ctx.queryParam("sort")))));
+    }
+
     private void players(Context ctx) {
         String q = ctx.queryParam("q") == null ? "" : ctx.queryParam("q").trim();
         var rows = stats.players(q);
@@ -124,6 +129,7 @@ public final class App {
         params.put("weapons", stats.weapons(p));
         params.put("bosses", stats.playerBosses(p));
         params.put("partners", stats.partners(p, 6));
+        params.put("powers", stats.playerPowers(p, 8));
         params.put("recent", stats.playerEntries(p, 30));
         params.put("list", new Model.EntryPage(p.url(), stats.playerEntries(p, order, ascending, PAGE_SIZE, (page - 1) * PAGE_SIZE),
                 order, ascending, page, pages, profile.entries()));
@@ -143,7 +149,7 @@ public final class App {
             notFound(ctx, "그런 판은 없어요.");
             return;
         }
-        render(ctx, "entry.jte", Map.of("entry", entry, "fights", stats.fights(id)));
+        render(ctx, "entry.jte", Map.of("entry", entry, "fights", stats.fights(id), "builds", stats.builds(id)));
     }
 
     /** A player's face, cut from the skin the plugin stored. 404 when there is none; the page then shows an initial. */

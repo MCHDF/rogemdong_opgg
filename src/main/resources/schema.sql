@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS entry_players (
     seals        INTEGER NOT NULL DEFAULT 0,
     upper_seals  INTEGER NOT NULL DEFAULT 0,
     feathers     INTEGER NOT NULL DEFAULT 0,
+    combos       TEXT,                -- PowerCombo names, lower case, comma-separated ("blood_storm,gale"), NULL for none
     PRIMARY KEY (entry_id, uuid)
 );
 CREATE INDEX IF NOT EXISTS entry_players_uuid ON entry_players (uuid);
@@ -55,3 +56,16 @@ CREATE TABLE IF NOT EXISTS boss_fights (
     PRIMARY KEY (entry_id, depth)
 );
 CREATE INDEX IF NOT EXISTS boss_fights_boss ON boss_fights (boss, result, duration_ms);
+
+-- Every power-up a player took in an entry, in order. One row per stack: taking 날카로운 칼날 twice is two rows.
+CREATE TABLE IF NOT EXISTS entry_powers (
+    entry_id  INTEGER NOT NULL REFERENCES entries (id),
+    uuid      TEXT    NOT NULL,
+    seq       INTEGER NOT NULL,       -- 1, 2, 3, ... per player in the entry
+    depth     INTEGER NOT NULL,       -- depth D the pick was taken on
+    power     TEXT    NOT NULL,       -- PowerType id
+    source    TEXT    NOT NULL,       -- floor | run | boss | treasure | altar | shop
+    picked_at INTEGER NOT NULL,
+    PRIMARY KEY (entry_id, uuid, seq)
+);
+CREATE INDEX IF NOT EXISTS entry_powers_power ON entry_powers (power);

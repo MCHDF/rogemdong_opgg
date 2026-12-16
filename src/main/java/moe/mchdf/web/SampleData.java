@@ -53,6 +53,7 @@ public final class SampleData {
     private final PreparedStatement insertEntry;
     private final PreparedStatement insertMember;
     private final PreparedStatement insertFight;
+    private final PreparedStatement insertPower;
 
     private SampleData(Connection c) throws Exception {
         this.c = c;
@@ -61,7 +62,10 @@ public final class SampleData {
                 VALUES (?, ?, ?, ?, ?, ?)""", Statement.RETURN_GENERATED_KEYS);
         insertMember = c.prepareStatement("""
                 INSERT INTO entry_players (entry_id, uuid, result, depth, runs_cleared, downs, weapon, weapon_tier,
-                    seals, upper_seals, feathers) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""");
+                    seals, upper_seals, feathers, combos) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""");
+        insertPower = c.prepareStatement("""
+                INSERT INTO entry_powers (entry_id, uuid, seq, depth, power, source, picked_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)""");
         insertFight = c.prepareStatement("""
                 INSERT INTO boss_fights (entry_id, depth, run, floor, boss, awakened, party_size, result, started_at,
                     duration_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""");
@@ -132,6 +136,8 @@ public final class SampleData {
         int seals;
         int upper;
         int feathers;
+        final Map<String, Integer> powers = new LinkedHashMap<>();
+        final List<Object[]> picks = new ArrayList<>();
 
         State(Sample sample) {
             this.sample = sample;
@@ -174,6 +180,20 @@ public final class SampleData {
                     st.depth = depth;
                     st.tier = Math.max(st.tier, tierFor(run, depth));
                 }
+                // Power-ups on the way: the floor's pick (two of four, 귀함 or better, on a new run's first
+                // floor; none on the entry's very first floor), then now and then a treasure room, an altar, a shop.
+                for (State st : standing) {
+                    if (run > 1 && floor == 1) {
+                        offer(st, depth, "run", size, t, true, false);
+                        offer(st, depth, "run", size, t, true, false);
+                    } else if (depth > 1) {
+                        offer(st, depth, "floor", size, t, false, false);
+                    }
+                    long at = t + 60_000L + random.nextInt(120_000);
+                    if (random.nextDouble() < 0.45) offer(st, depth, "treasure", size, at, false, true);
+                    if (random.nextDouble() < 0.08) offer(st, depth, "altar", size, at + 30_000, false, true);
+                    if (random.nextDouble() < 0.18) offer(st, depth, "shop", size, at + 60_000, false, true);
+                }
                 t += (3 + random.nextInt(4)) * 60_000L; // rooms before the boss
 
                 // Now and then someone gives up or drops out on the way.
@@ -209,6 +229,9 @@ public final class SampleData {
                     break entry;
                 }
                 bossesBeaten++;
+                for (State st : standing(party)) {
+                    offer(st, depth, "boss", size, t + 5_000, false, false);
+                }
                 for (State st : standing) {
                     if (standing.size() > 1 && random.nextDouble() < 0.12 + 0.01 * depth) {
                         st.downs++;
@@ -265,7 +288,19 @@ public final class SampleData {
             insertMember.setInt(9, live ? 0 : st.seals);
             insertMember.setInt(10, live ? 0 : st.upper);
             insertMember.setInt(11, live ? 0 : st.feathers);
+            insertMember.setString(12, combos(st));
             insertMember.executeUpdate();
+            int seq = 0;
+            for (Object[] pick : st.picks) {
+                insertPower.setLong(1, id);
+                insertPower.setString(2, uuid(st.sample));
+                insertPower.setInt(3, ++seq);
+                insertPower.setInt(4, (int) pick[0]);
+                insertPower.setString(5, (String) pick[1]);
+                insertPower.setString(6, (String) pick[2]);
+                insertPower.setLong(7, (long) pick[3]);
+                insertPower.executeUpdate();
+            }
         }
         for (Object[] f : fights) {
             insertFight.setLong(1, id);
@@ -337,6 +372,58 @@ public final class SampleData {
         int green = (int) Math.min(255, (rgb >> 8 & 0xFF) * f);
         int blue = (int) Math.min(255, (rgb & 0xFF) * f);
         return red << 16 | green << 8 | blue;
+    }
+
+    /**
+     * One taken power-up, rolled loosely like PowerRoller: a rarity by the depth's zone (귀함 or better for a new
+     * run, 거래 only where trades are allowed), then one the player can still take. Each sample player leans to one
+     * category, so their pages differ.
+     */
+    private void offer(State st, int depth, String source, int partySize, long at, boolean rareUp, boolean trades) {
+        double[] w = switch (Names.Zone.of(depth)) {
+            case SHALLOW -> new double[]{0.78, 0.20, 0.02, 0.06};
+            case MIDDLE -> new double[]{0.65, 0.30, 0.05, 0.07};
+            case DEEP -> new double[]{0.50, 0.40, 0.10, 0.08};
+            case ABYSS -> new double[]{0.40, 0.45, 0.15, 0.08};
+        };
+        if (rareUp) w[0] = 0;
+        if (!trades) w[3] = 0;
+        double sum = w[0] + w[1] + w[2] + w[3];
+        for (int i = 0; i < w.length; i++) w[i] /= sum;
+        Names.Category leaning = Names.Category.values()[Math.floorMod(st.sample.name.hashCode(), 5)];
+        for (int tries = 0; tries < 4; tries++) {
+            Names.Rarity rarity = Names.Rarity.values()[pick(w)];
+            List<Names.Power> can = Names.POWERS.values().stream()
+                    .filter(p -> p.rarity() == rarity && st.powers.getOrDefault(p.id(), 0) < p.max())
+                    .filter(p -> p.family() == null || p.family().equals(st.weapon))
+                    .filter(p -> p.category() != Names.Category.PARTY || partySize > 1)
+                    .toList();
+            if (can.isEmpty()) continue;
+            double total = 0;
+            for (Names.Power p : can) total += p.category() == leaning ? 3 : 1;
+            double r = random.nextDouble() * total;
+            for (Names.Power p : can) {
+                r -= p.category() == leaning ? 3 : 1;
+                if (r < 0) {
+                    st.powers.merge(p.id(), 1, Integer::sum);
+                    st.picks.add(new Object[]{depth, p.id(), source, at});
+                    return;
+                }
+            }
+        }
+    }
+
+    /** The combos the player's power-ups complete, as the plugin would store them. */
+    private static String combos(State st) {
+        List<String> on = new ArrayList<>();
+        for (Names.Combo combo : Names.COMBOS.values()) {
+            boolean met = combo.parts().stream().allMatch(part -> {
+                String[] kv = part.split(":");
+                return st.powers.getOrDefault(kv[0], 0) >= Integer.parseInt(kv[1]);
+            });
+            if (met) on.add(combo.id());
+        }
+        return on.isEmpty() ? null : String.join(",", on);
     }
 
     private static List<State> standing(Map<Sample, State> party) {
