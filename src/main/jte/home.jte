@@ -2,12 +2,13 @@
 @import moe.mchdf.web.Model.*
 @import moe.mchdf.web.Names
 @import moe.mchdf.web.Fmt
+@param Viewer viewer
 @param Totals totals
 @param Descent descent
 @param List<SizeRecord> records
 @param List<Entry> recent
 @param List<DepthRank> weekly
-@template.layout(title = "홈", nav = "home", content = @`
+@template.layout(viewer = viewer, title = "홈", nav = "home", content = @`
     <section class="hero">
         <div class="hero-text">
             <p class="eyebrow">MCUtil · /던전</p>

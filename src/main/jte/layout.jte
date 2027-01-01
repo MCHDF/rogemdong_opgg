@@ -1,4 +1,6 @@
 @import gg.jte.Content
+@import moe.mchdf.web.Model.Viewer
+@param Viewer viewer
 @param String title
 @param String nav
 @param Content content
@@ -15,6 +17,7 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/galmuri.css">
     <link rel="stylesheet" href="/style.css">
     <script src="/refresh.js" defer></script>
+    @if(viewer.account() != null)<script src="/account.js" defer></script>@endif
 </head>
 <body>
 <header class="top">
@@ -43,6 +46,7 @@
                 <input type="search" name="q" placeholder="플레이어 검색" aria-label="플레이어 검색">
             </form>
         </div>
+        @if(viewer.canLogin())@template.tag.account(viewer = viewer)@endif
         <p class="sr-only" id="refresh-status" aria-live="polite"></p>
     </div>
 </header>

@@ -96,6 +96,50 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.02em; }
 .search.big { margin: 0 0 20px; }
 .search.big input { width: 100%; max-width: 420px; height: 46px; }
 
+/* ---- header: Discord sign-in, or the account and its menu ---- */
+.account { position: relative; flex: none; margin-left: -20px; font-size: 14px; font-weight: 600; white-space: nowrap; } /* 8px after the search box, not the header's 28px */
+.login, .account summary {
+    display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border-radius: var(--radius);
+    background: var(--panel); border: 1px solid var(--line); color: var(--text); cursor: pointer; transition: border-color .15s, background .15s;
+}
+.login:hover, .account summary:hover, .account[open] summary { border-color: var(--line-2); background: var(--panel-2); }
+.discord { flex: none; width: 18px; height: 18px; }
+.login .discord { color: #5865f2; } /* Discord's blurple */
+.account summary { padding: 0 11px 0 6px; list-style: none; }
+.account summary::-webkit-details-marker { display: none; }
+.account-name { max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+.chevron { flex: none; width: 14px; height: 14px; color: var(--dim); }
+/* Round, unlike the square Minecraft heads: this is a Discord account, not a player. */
+.face {
+    position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; overflow: hidden;
+    width: var(--s); height: var(--s); border-radius: 50%; background: #3b4a7a; color: #dfe6ff;
+    font-weight: 700; font-size: calc(var(--s) * .44); line-height: 1;
+}
+.face img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.account-menu {
+    position: absolute; top: calc(100% + 8px); right: 0; width: 248px; overflow: hidden;
+    background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--radius); box-shadow: 0 14px 34px rgba(0, 0, 0, .55);
+}
+.account-me { display: flex; align-items: center; gap: 12px; padding: 14px 16px; line-height: 1.35; }
+.account-me b { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 15px; }
+.account-me .dim { display: flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 400; }
+.account-me .dim span { overflow: hidden; text-overflow: ellipsis; }
+.account-me .discord { width: 13px; height: 13px; }
+.account-menu button {
+    display: flex; align-items: center; gap: 10px; width: 100%; height: 46px; padding: 0 16px;
+    background: none; border: 0; border-top: 1px solid var(--line); color: var(--soft); font: inherit; cursor: pointer;
+}
+.account-menu button:hover { background: var(--panel-2); color: var(--text); }
+.account-menu button:focus-visible { outline-offset: -2px; }
+.account-menu button svg { flex: none; width: 17px; height: 17px; }
+/* Below a full desktop header, the account takes its room from the labels and the search box. */
+@media (max-width: 1060px) { .login .long { display: none; } }
+@media (min-width: 641px) and (max-width: 1060px) { .account-name { display: none; } }
+@media (min-width: 861px) and (max-width: 1060px) {
+    .top:has(.account) .refresh-label { display: none; }
+    .top:has(.account) .search input { width: 170px; }
+}
+
 main.wrap { padding-top: 44px; padding-bottom: 72px; }
 .foot { color: var(--dim); font-size: 13px; padding-top: 22px; padding-bottom: 44px; border-top: 1px solid var(--line); }
 
@@ -309,7 +353,7 @@ main.wrap { padding-top: 44px; padding-bottom: 72px; }
 .pager .off { opacity: .35; }
 .pager .gap { background: none; border: 0; min-width: 20px; padding: 0; color: var(--dim); }
 :target { scroll-margin-top: 84px; }
-@media (max-width: 640px) { :target { scroll-margin-top: 150px; } }
+@media (max-width: 860px) { :target { scroll-margin-top: 150px; } }
 
 /* ---- bosses ---- */
 .zone-title { color: var(--c); }
@@ -404,6 +448,8 @@ main.wrap { padding-top: 44px; padding-bottom: 72px; }
 
 .empty { text-align: center; padding: 80px 0; }
 .empty p { color: var(--dim); }
+.empty-actions { display: flex; justify-content: center; gap: 8px; margin-top: 24px; }
+.empty-actions a { display: inline-flex; align-items: center; height: 44px; padding: 0 18px; }
 
 /* ---- small screens ---- */
 @media (max-width: 980px) {
@@ -413,12 +459,22 @@ main.wrap { padding-top: 44px; padding-bottom: 72px; }
     .tiles div:nth-child(4) { border-left: 0; }
     .tiles div:nth-child(n+4) { border-top: 1px solid var(--line); }
 }
-@media (max-width: 640px) {
-    .top-inner { gap: 10px 12px; height: auto; flex-wrap: wrap; padding-top: 10px; padding-bottom: 10px; }
+@media (max-width: 860px) {
+    .top-inner {
+        display: grid; grid-template: "brand nav account" "tools tools tools" / auto 1fr auto; gap: 10px 12px;
+        height: auto; padding-top: 10px; padding-bottom: 10px;
+    }
+    .brand { grid-area: brand; }
+    .nav { grid-area: nav; }
     .nav a.on::after { bottom: -6px; }
-    .tools { margin-left: 0; width: 100%; }
+    .tools { grid-area: tools; margin-left: 0; }
     .tools .search { flex: 1; }
     .search input { width: 100%; }
+    .account { grid-area: account; margin-left: 0; }
+}
+@media (max-width: 640px) {
+    .top-inner { grid-template: "brand account" "nav nav" "tools tools" / 1fr auto; }
+    .login, .account summary { height: 44px; }
     main.wrap { padding-top: 28px; }
     .records { grid-template-columns: minmax(0, 1fr); }
     .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }

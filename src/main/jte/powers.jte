@@ -2,9 +2,10 @@
 @import moe.mchdf.web.Names
 @import moe.mchdf.web.Fmt
 @import moe.mchdf.web.Stats.PowerOrder
+@param Viewer viewer
 @param PowerTable t
 !{double top = Math.max(0.0001, t.rows().stream().mapToDouble(PowerStat::rate).max().orElse(0));}
-@template.layout(title = "파워업", nav = "powers", content = @`
+@template.layout(viewer = viewer, title = "파워업", nav = "powers", content = @`
     <h1 class="page-title">파워업</h1>
     <p class="lead dim">던전에서 고른 파워업 ${Names.POWERS.size()}종과 조합 ${Names.COMBOS.size()}종의 기록이에요. 판이 끝났을 때 가지고 있던 것을 셌어요.</p>
 

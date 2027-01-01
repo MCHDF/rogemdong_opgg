@@ -2,12 +2,13 @@
 @import moe.mchdf.web.Model.*
 @import moe.mchdf.web.Names
 @import moe.mchdf.web.Fmt
+@param Viewer viewer
 @param int size
 @param boolean week
 @param List<Entry> entries
 @param List<DepthRank> bests
 !{String period = week ? "&period=week" : "";}
-@template.layout(title = "랭킹", nav = "rankings", content = @`
+@template.layout(viewer = viewer, title = "랭킹", nav = "rankings", content = @`
     <h1 class="page-title">깊이 랭킹</h1>
     <p class="lede">끝난 판을 최대 깊이 → 클리어한 회차 → 걸린 시간 순으로 줄 세웠어요.</p>
     <div class="filters">

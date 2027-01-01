@@ -17,6 +17,8 @@ dependencies {
     // Same versions as the plugin's plugin.yml "libraries", so both sides speak the same SQLite.
     implementation 'com.zaxxer:HikariCP:7.1.0'
     implementation 'org.xerial:sqlite-jdbc:3.55.0.0'
+    // Reads Discord's answers when a visitor signs in.
+    implementation 'com.google.code.gson:gson:2.15.0'
     implementation 'org.slf4j:slf4j-simple:2.0.20'
 }
 

@@ -5,6 +5,7 @@
 @import moe.mchdf.web.Names
 @import moe.mchdf.web.Fmt
 @import moe.mchdf.web.Stats.EntryOrder
+@param Viewer viewer
 @param Profile profile
 @param List<Count> weapons
 @param List<PlayerBoss> bosses
@@ -16,7 +17,7 @@
   var history = new ArrayList<>(recent); Collections.reverse(history);
   int maxDepth = Math.max(1, history.stream().mapToInt(Entry::maxDepth).max().orElse(1));
   long weaponTotal = Math.max(1, weapons.stream().mapToLong(Count::count).sum());}
-@template.layout(title = p.display(), nav = "players", content = @`
+@template.layout(viewer = viewer, title = p.display(), nav = "players", content = @`
     <section class="profile">
         @template.tag.avatar(player = p, size = 96)
         <div>

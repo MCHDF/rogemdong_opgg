@@ -1,9 +1,36 @@
 package moe.mchdf.web;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /** What the pages show. Built by {@link Stats}, read by the jte templates. */
 public final class Model {
+
+    /** The Discord account a visitor signed in with. */
+    public record Account(String id, String username, String name, String avatar) {
+        /** The picture on Discord's CDN, or null when the account has none (the initial shows). */
+        public String avatarUrl() {
+            return avatar == null ? null : "https://cdn.discordapp.com/avatars/" + id + "/" + avatar + ".png?size=80";
+        }
+
+        public String initial() {
+            return name.substring(0, name.offsetByCodePoints(0, 1)).toUpperCase();
+        }
+    }
+
+    /**
+     * Who is looking at the page, for the header.
+     *
+     * @param canLogin whether signing in is set up; without it the header shows no account at all
+     * @param account  the signed-in account, or null
+     * @param here     this page's path and query, to come back to
+     */
+    public record Viewer(boolean canLogin, Account account, String here) {
+        public String loginUrl() {
+            return "/login?to=" + URLEncoder.encode(here, StandardCharsets.UTF_8);
+        }
+    }
 
     public record PlayerRef(String uuid, String name, String nick) {
         /** The /nick when set, otherwise the Minecraft name. */

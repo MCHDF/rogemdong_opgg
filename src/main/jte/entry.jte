@@ -3,10 +3,11 @@
 @import moe.mchdf.web.Model.*
 @import moe.mchdf.web.Names
 @import moe.mchdf.web.Fmt
+@param Viewer viewer
 @param Entry entry
 @param List<Fight> fights
 @param Map<String, Build> builds
-@template.layout(title = "판 #" + entry.id(), nav = "", content = @`
+@template.layout(viewer = viewer, title = "판 #" + entry.id(), nav = "", content = @`
     <section class="entry-head">
         <div>
             <p class="eyebrow">판 #${entry.id()} · ${Names.partySize(entry.partySize())}</p>

@@ -18,6 +18,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * Settings come from the environment: MCUTIL_DB (path to dungeon.db, default ./dungeon.db),
  * PORT (default 7070) and HOST (default 0.0.0.0).
+ * Signing in with Discord is on when DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET are set; SITE_URL is then the
+ * address visitors use (default http://localhost:PORT).
  * When dungeon.db is missing or cannot be read, every page shows a notice (503) instead, and the site
  * opens the file on a later request once it can.
  */
@@ -33,19 +35,24 @@ public final class App {
     }
 
     private final Records records;
+    /** Null when signing in is not set up; the site then has no login pages or button. */
+    private final Login login;
     /** The last read failure that was logged, so a lasting problem is logged once rather than on every request. */
     private volatile String lastLogged;
     /** Rendered faces by player UUID. Only players with a skin get in, so requests cannot grow it. */
     private final Map<String, Head> heads = new ConcurrentHashMap<>();
     private final TemplateEngine templates = TemplateEngine.createPrecompiled(ContentType.Html);
 
-    private App(Records records) {
+    private App(Records records, Login login) {
         this.records = records;
+        this.login = login;
     }
 
     public static void main(String[] args) {
         Records records = new Records(Path.of(env("MCUTIL_DB", "dungeon.db")));
-        App app = new App(records);
+        int port = Integer.parseInt(env("PORT", "7070"));
+        Login login = login(port);
+        App app = new App(records, login);
         try {
             records.stats();
         } catch (Records.Unavailable e) {
@@ -53,7 +60,7 @@ public final class App {
         }
         Javalin.create(config -> {
             config.jetty.host = env("HOST", "0.0.0.0");
-            config.jetty.port = Integer.parseInt(env("PORT", "7070"));
+            config.jetty.port = port;
             config.staticFiles.add("/static", Location.CLASSPATH);
             config.routes.get("/", app.page(app::home));
             config.routes.get("/rankings", app.page(app::rankings));
@@ -64,8 +71,38 @@ public final class App {
             config.routes.get("/players/{name}", app.page(app::player));
             config.routes.get("/entries/{id}", app.page(app::entry));
             config.routes.get("/heads/{uuid}.png", app::head);
+            if (login != null) {
+                config.routes.get("/login", login::start);
+                config.routes.get("/login/callback", app::loginCallback);
+                config.routes.post("/logout", login::signOut);
+            }
         }).start();
         Runtime.getRuntime().addShutdownHook(new Thread(records::close));
+    }
+
+    private static Login login(int port) {
+        String id = env("DISCORD_CLIENT_ID", null);
+        String secret = env("DISCORD_CLIENT_SECRET", null);
+        if (id == null || secret == null) {
+            System.err.println(id == null && secret == null
+                    ? "Discord login is off: DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET are not set."
+                    : "Discord login is off: set both DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET.");
+            return null;
+        }
+        Login login = new Login(id, secret, env("SITE_URL", "http://localhost:" + port));
+        System.err.println("Discord login is on. Redirect to register in the developer portal: " + login.redirectUri());
+        return login;
+    }
+
+    private void loginCallback(Context ctx) {
+        String back = login.back(ctx);
+        try {
+            login.finish(ctx);
+        } catch (Login.Failed e) {
+            System.err.println("Discord login failed: " + e.getMessage());
+            ctx.status(e.status);
+            render(ctx, "loginfailed.jte", Map.of("viewer", new Model.Viewer(true, login.account(ctx), back)));
+        }
     }
 
     private void home(Context ctx) {
@@ -222,9 +259,20 @@ public final class App {
     }
 
     private void render(Context ctx, String template, Map<String, Object> params) {
+        Map<String, Object> all = new HashMap<>(params);
+        all.computeIfAbsent("viewer", key -> viewer(ctx));
+        if (login != null && ctx.res().getHeader("Cache-Control") == null) {
+            ctx.header("Cache-Control", "private, no-cache"); // The header differs per visitor.
+        }
         StringOutput out = new StringOutput();
-        templates.render(template, new HashMap<>(params), out);
+        templates.render(template, all, out);
         ctx.html(out.toString());
+    }
+
+    private Model.Viewer viewer(Context ctx) {
+        String query = ctx.queryString();
+        return new Model.Viewer(login != null, login == null ? null : login.account(ctx),
+                ctx.path() + (query == null ? "" : "?" + query));
     }
 
     private static int parseInt(String value, int fallback, int min, int max) {

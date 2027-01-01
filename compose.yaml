@@ -9,6 +9,10 @@ services:
     user: "${PUID:-1000}:${PGID:-1000}"
     environment:
       MCUTIL_DB: /data/dungeon.db
+      # Discord login; off while the id and secret are empty. See README "디스코드 로그인".
+      DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-}
+      DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-}
+      SITE_URL: ${SITE_URL:-https://rogem.mchdf.moe}
     volumes:
       # Not :ro: a read-only SQLite reader in WAL mode still writes dungeon.db-shm.
       # The site opens the database with SQLITE_OPEN_READONLY, so it never changes the data.
