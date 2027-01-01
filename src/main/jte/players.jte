@@ -1,9 +1,10 @@
 @import java.util.List
 @import moe.mchdf.web.Model.*
 @import moe.mchdf.web.Fmt
+@param Viewer viewer
 @param String q
 @param List<PlayerRow> rows
-@template.layout(title = "플레이어", nav = "players", content = @`
+@template.layout(viewer = viewer, title = "플레이어", nav = "players", content = @`
     <h1 class="page-title">플레이어</h1>
     <form class="search big" action="/players" method="get">
         <input type="search" name="q" value="${q}" placeholder="이름이나 닉네임" aria-label="플레이어 검색">

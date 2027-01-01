@@ -2,8 +2,9 @@
 @import moe.mchdf.web.Model.*
 @import moe.mchdf.web.Names
 @import moe.mchdf.web.Fmt
+@param Viewer viewer
 @param List<BossStat> bosses
-@template.layout(title = "보스 도감", nav = "bosses", content = @`
+@template.layout(viewer = viewer, title = "보스 도감", nav = "bosses", content = @`
     <h1 class="page-title">보스 도감</h1>
     <p class="lede">층 보스 13종의 기록이에요. 보스를 누르면 패턴을 직접 재생해 볼 수 있어요. 최단 기록은 파티 인원과 상관없이 가장 빠른 판이에요.</p>
     @for(var zone : Names.Zone.values())

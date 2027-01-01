@@ -2,9 +2,10 @@
 @import moe.mchdf.web.Model.*
 @import moe.mchdf.web.Names
 @import moe.mchdf.web.Fmt
+@param Viewer viewer
 @param BossDetail d
 !{var s = d.stat(); var b = s.boss();}
-@template.layout(title = b.name(), nav = "bosses", content = @`
+@template.layout(viewer = viewer, title = b.name(), nav = "bosses", content = @`
     <header class="boss-head">
         <div>
             <p class="crumbs"><a href="/bosses">보스 도감</a> · <span class="zone-tag z-${b.zone().css}">${b.zone().label} ${b.zone().range}</span></p>
