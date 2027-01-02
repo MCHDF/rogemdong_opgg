@@ -30,15 +30,15 @@
             @endfor
         </div>
         <%-- On a phone these stand in for the chips. --%>
-        <label class="pick"><select name="size" aria-label="인원">
+        <label class="filter-pick"><select name="size" aria-label="인원">
             <option value="">모든 인원</option>
             @for(int s = 1; s <= 4; s++)<option value="${s}" selected="${f.size() == s}">${Names.partySize(s)}</option>@endfor
         </select></label>
-        <label class="pick"><select name="result" aria-label="결과">
+        <label class="filter-pick"><select name="result" aria-label="결과">
             <option value="">모든 결과</option>
             @for(var o : EntryFilter.OUTCOMES)<option value="${o}" selected="${o.equals(f.outcome())}">${Names.entryOutcome(o)}</option>@endfor
         </select></label>
-        <label class="pick"><select name="zone" aria-label="깊이">
+        <label class="filter-pick"><select name="zone" aria-label="깊이">
             <option value="">모든 깊이</option>
             @for(var z : Names.Zone.values())<option value="${z.css}" selected="${z == f.zone()}">${z.label} ${z.range}</option>@endfor
         </select></label>
