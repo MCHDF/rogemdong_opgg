@@ -6,6 +6,7 @@ import gg.jte.output.StringOutput;
 import io.javalin.Javalin;
 import io.javalin.http.Context;
 import io.javalin.http.Handler;
+import io.javalin.http.NotFoundResponse;
 import io.javalin.http.staticfiles.Location;
 
 import java.nio.file.Path;
@@ -81,6 +82,8 @@ public final class App {
             config.routes.get("/entries", app.page(app::entries));
             config.routes.get("/entries/{id}", app.page(app::entry));
             config.routes.get("/heads/{uuid}.png", app::head);
+            // Only an address without a route ends here: the pages that find no record answer on their own.
+            config.routes.exception(NotFoundResponse.class, (e, ctx) -> app.notFound(ctx, "주소가 바뀌었거나 없는 페이지예요."));
             if (login != null) {
                 config.routes.get("/login", login::start);
                 config.routes.get("/login/callback", app::loginCallback);

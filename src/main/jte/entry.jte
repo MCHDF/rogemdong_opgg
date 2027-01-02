@@ -24,7 +24,7 @@
     </section>
 
     <h2 class="section-title">파티</h2>
-    <table class="table card">
+    <table class="table card party-table">
         <thead><tr><th>플레이어</th><th>결과</th><th>깊이</th><th>마지막 무기</th><th class="num">쓰러짐</th><th class="num">보상</th></tr></thead>
         <tbody>
         @for(var m : entry.members())

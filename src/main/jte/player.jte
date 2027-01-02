@@ -15,7 +15,7 @@
 @param EntryPage list
 !{var p = profile.player();
   var history = new ArrayList<>(recent); Collections.reverse(history);
-  int maxDepth = Math.max(1, history.stream().mapToInt(Entry::maxDepth).max().orElse(1));
+  int maxDepth = Math.max(1, history.stream().mapToInt(e -> e.member(p).depth()).max().orElse(1));
   long weaponTotal = Math.max(1, weapons.stream().mapToLong(Count::count).sum());}
 @template.layout(viewer = viewer, title = p.display(), nav = "players", content = @`
     <section class="profile">
@@ -44,11 +44,12 @@
             <h2 class="section-title">최근 ${history.size()}판 깊이</h2>
             <div class="history card">
                 @for(var e : history)
-                    <a href="${e.url()}" class="h-bar o-${e.outcomeCss()}" style="--v:${Math.max(6, Math.round(100.0 * e.maxDepth() / maxDepth))}%"
-                       title="D${e.maxDepth()} · ${Names.entryOutcome(e.outcome())} · ${Fmt.dateTime(e.startedAt())}"></a>
+                    !{var me = e.member(p);}
+                    <a href="${e.url()}" class="h-bar r-${me.result() == null ? "live" : me.result()}" style="--v:${Math.max(6, Math.round(100.0 * me.depth() / maxDepth))}%"
+                       title="D${me.depth()} · ${Names.playerResult(me.result())} · ${Fmt.dateTime(e.startedAt())}"></a>
                 @endfor
             </div>
-            <p class="legend"><span class="o-return">귀환</span><span class="o-wipe">전멸</span><span class="o-abandon">포기</span></p>
+            <p class="legend"><span class="r-return">귀환</span><span class="r-dead">사망</span><span class="r-gave_up">포기·이탈</span></p>
 
             <h2 class="section-title">보스별 기록</h2>
             <table class="table card">
@@ -113,13 +114,13 @@
         <thead><tr><th>결과</th><th>깊이</th><th>회차</th><th>무기</th><th>파티</th><th class="num">시간</th><th class="num">날짜</th></tr></thead>
         <tbody>
         @for(var e : list.entries())
-            !{var me = e.members().stream().filter(m -> m.player().uuid().equals(p.uuid())).findFirst().orElse(null);}
+            !{var me = e.member(p);}
             <tr>
                 <td><span class="pill r-${me == null || me.result() == null ? "live" : me.result()}">${Names.playerResult(me == null ? null : me.result())}</span></td>
                 <td class="${sorted == EntryOrder.DEPTH ? "sorted" : ""}"><a href="${e.url()}">@template.tag.depth(depth = me == null ? e.maxDepth() : me.depth())</a></td>
                 <td class="${sorted == EntryOrder.RUNS ? "sorted" : ""}">${me == null ? 0 : me.runsCleared()}</td>
                 <td>@if(me != null && me.weaponTier() != null)<span class="tier t${me.weaponTier()}">${Names.weaponName(me.weapon(), me.weaponTier())}</span>@endif</td>
-                <td><div class="party-cell">
+                <td class="fit"><div class="party-cell">
                     @for(var m : e.members())
                         @if(!m.player().uuid().equals(p.uuid()))@template.tag.player(player = m.player(), size = 20)@endif
                     @endfor

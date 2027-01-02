@@ -92,9 +92,8 @@
         !{int rows = (weekly.size() + 1) / 2;}
         <ol class="rank-list two card" style="--rows:${rows}">
             @for(var r : weekly)
-                !{int rank = weekly.indexOf(r) + 1;}
-                <li class="${rank == rows + 1 ? "column-top" : ""}">
-                    <span class="rank-no">${rank}</span>
+                <li class="top${r.rank()} ${weekly.indexOf(r) == rows ? "column-top" : ""}">
+                    <span class="rank-no">${r.rank()}</span>
                     @template.tag.player(player = r.player())
                     <a href="/entries/${r.entryId()}">@template.tag.depth(depth = r.depth())</a>
                 </li>

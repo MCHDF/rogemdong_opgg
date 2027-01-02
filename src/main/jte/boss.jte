@@ -8,7 +8,7 @@
 @template.layout(viewer = viewer, title = b.name(), nav = "bosses", content = @`
     <header class="boss-head">
         <div>
-            <p class="crumbs"><a href="/bosses">보스 도감</a> · <span class="zone-tag z-${b.zone().css}">${b.zone().label} ${b.zone().range}</span></p>
+            <p class="crumbs"><a href="/bosses">보스 도감</a> · <span class="zone-tag z-${b.zone().css}">${b.zone().label} ${b.zone().bossRange()}</span></p>
             <h1 class="page-title boss-title z-${b.zone().css}">${b.name()}</h1>
         </div>
         <a class="back-btn" href="/bosses">← 목록으로</a>
@@ -23,9 +23,14 @@
         <div><dt>각성 처치</dt><dd>${Fmt.number(d.awakenedKills())}<small> / ${Fmt.number(d.awakenedFights())}</small></dd></div>
     </dl>
 
+    @if(b.drawn())
+    <h2 class="section-title" id="patterns">패턴</h2>
+    <p class="dim card pad">MCUtil 모드가 직접 그리는 보스라 패턴 뷰어가 없어요. 3회차부터 각 회차의 마지막 층에서, 파티 모두에게 모드가 있어야 만날 수 있어요.</p>
+    @else
     <h2 class="section-title" id="patterns">패턴 <a class="more" href="/boss-viewer.html?boss=${b.id()}" target="_blank" rel="noopener">새 창에서 보기</a></h2>
     <p class="lede viewer-lede">보스 방을 위에서 내려다본 모습이에요. 패턴을 고르면 예고와 공격을 플러그인과 같은 틱 단위로 재생하고, P1을 끌거나 방을 누른 뒤 WASD로 움직여 피해 볼 수 있어요.</p>
     <iframe class="boss-viewer" src="/boss-viewer.html?boss=${b.id()}&embed" title="${b.name()} 패턴 뷰어" loading="lazy"></iframe>
+    @endif
 
     <div class="cols">
         <section>

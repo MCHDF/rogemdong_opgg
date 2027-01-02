@@ -6,7 +6,7 @@
 @param List<BossStat> bosses
 @template.layout(viewer = viewer, title = "보스 도감", nav = "bosses", content = @`
     <h1 class="page-title">보스 도감</h1>
-    <p class="lede">층 보스 13종의 기록이에요. 보스를 누르면 패턴을 직접 재생해 볼 수 있어요. 최단 기록은 파티 인원과 상관없이 가장 빠른 판이에요.</p>
+    <p class="lede">층 보스 ${bosses.size()}종의 기록이에요. 보스를 누르면 패턴을 직접 재생해 볼 수 있어요(공허의 여왕 제외). 최단 기록은 파티 인원과 상관없이 가장 빠른 판이에요.</p>
     @for(var zone : Names.Zone.values())
         <h2 class="section-title zone-title z-${zone.css}">${zone.label}</h2>
         <section class="boss-grid">
@@ -23,7 +23,7 @@
                             <div><dt>평균</dt><dd>${b.avgKillMs() == null ? "-" : Fmt.clock(b.avgKillMs())}</dd></div>
                             <div><dt>최단</dt><dd class="best">${b.bestMs() == null ? "-" : Fmt.clock(b.bestMs())}</dd></div>
                         </dl>
-                        <a class="boss-open" href="/bosses/${b.boss().id()}">도감 · 패턴 보기</a>
+                        <a class="boss-open" href="/bosses/${b.boss().id()}">${b.boss().drawn() ? "도감 보기" : "도감 · 패턴 보기"}</a>
                         @if(b.bestEntryId() != null)
                             <a class="boss-best" href="/entries/${b.bestEntryId()}">
                                 <span class="dim">최단 · ${Names.partySize(b.bestPartySize())}</span>

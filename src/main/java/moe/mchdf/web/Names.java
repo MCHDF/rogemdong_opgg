@@ -29,6 +29,18 @@ public final class Names {
             this.to = to;
         }
 
+        /**
+         * When the bosses of this zone come, which is not the zone's depths: BossModule.pick of the plugin sends one in
+         * ten a zone early, keeps to the deep ones past D8, and opens the abyss pool by the run instead of the depth.
+         */
+        public String bossRange() {
+            return switch (this) {
+                case SHALLOW, MIDDLE -> "주로 " + range;
+                case DEEP -> "주로 D5~";
+                case ABYSS -> "3회차부터";
+            };
+        }
+
         /** Depth.Zone of the plugin: D1~2, D3~4, D5~8, D9~. */
         public static Zone of(int depth) {
             for (Zone z : values()) if (depth <= z.to) return z;
@@ -43,6 +55,13 @@ public final class Names {
     }
 
     public record Boss(String id, String name, Zone zone) {
+        /**
+         * Whether the MCUtil mod draws the whole fight (BossType.drawn of the plugin). Such a boss is in no zone's pool,
+         * and the pattern viewer does not have it.
+         */
+        public boolean drawn() {
+            return id.equals("void_queen");
+        }
     }
 
     public static final Map<String, Boss> BOSSES = new LinkedHashMap<>();
@@ -61,6 +80,7 @@ public final class Names {
         boss("black_knight", "검은 성의 기사", Zone.ABYSS);
         boss("pale_tree", "창백한 고목", Zone.ABYSS);
         boss("deep_warden", "심연의 파수꾼", Zone.ABYSS);
+        boss("void_queen", "공허의 여왕", Zone.ABYSS);
     }
 
     private static void boss(String id, String name, Zone zone) {
@@ -146,12 +166,12 @@ public final class Names {
         power("executioner", "처형자", Category.ATTACK, Rarity.RARE, 2, null, "체력 25% 이하인 적에게 피해 +30%. 보스에게는 절반");
         power("berserk", "광전사", Category.ATTACK, Rarity.RARE, 1, null, "내 체력이 절반 이하면 피해 +25%, 공격 속도 +15%");
         power("echo", "메아리", Category.ATTACK, Rarity.MYSTIC, 2, null, "적중 시 20% 확률로 0.4초 뒤 같은 피해의 60%가 한 번 더 들어가요");
-        power("quick_hands", "날랜 손", Category.ATTACK, Rarity.COMMON, 4, null, "근접 무기 공격 속도·공명포 충전 속도 +10%");
-        power("long_reach", "긴 팔", Category.ATTACK, Rarity.COMMON, 3, null, "근접 공격 사거리 +0.5블록");
+        power("quick_hands", "날랜 손", Category.ATTACK, Rarity.COMMON, 4, null, "근접 무기 공격 속도 +10%. 활·공명포에는 효과가 없어요");
+        power("long_reach", "긴 팔", Category.ATTACK, Rarity.COMMON, 3, null, "근접 공격 사거리 +0.5블록. 활·공명포에는 효과가 없어요");
         power("arcane_shot", "마력 사격", Category.ATTACK, Rarity.RARE, 2, null, "활·던진 삼지창·공명포가 맞히면 25% 확률로 원소 효과가 터져요");
         power("thick_skin", "단단한 피부", Category.DEFENSE, Rarity.COMMON, 5, null, "최대 체력 +2(하트 1칸)");
         power("iron_clad", "철갑", Category.DEFENSE, Rarity.COMMON, 4, null, "받는 피해 -7%");
-        power("thorns", "가시", Category.DEFENSE, Rarity.COMMON, 3, null, "근접 공격을 받으면 받은 피해의 40%를 되돌려요");
+        power("thorns", "가시", Category.DEFENSE, Rarity.COMMON, 3, null, "근접 공격을 받으면 받은 피해의 40%를 되돌려요. 보스에게는 절반");
         power("lifesteal", "흡혈", Category.DEFENSE, Rarity.COMMON, 5, null, "준 피해의 3%만큼 체력 회복");
         power("shield", "보호막 발생기", Category.DEFENSE, Rarity.RARE, 2, null, "전투 방에 들어가면 흡수 체력 4를 받아요");
         power("second_wind", "두 번째 숨", Category.DEFENSE, Rarity.MYSTIC, 1, null, "죽을 피해를 받으면 체력 6으로 버티고 1.5초 무적. 층마다 1번");
@@ -165,10 +185,12 @@ public final class Names {
         power("axe_slam", "내려찍기", Category.WEAPON, Rarity.RARE, 1, "axe", "떨어지며 공격하면 반경 3 충격파");
         power("split_arrow", "분열 화살", Category.WEAPON, Rarity.RARE, 2, "bow", "다 당긴 화살이 3갈래로 나가요");
         power("resonant_burst", "공명 폭발", Category.WEAPON, Rarity.RARE, 2, "resonance", "잔향이 닿은 자리에서 공명이 터져요");
+        power("overcharge", "과충전", Category.WEAPON, Rarity.COMMON, 4, "resonance", "다 찬 뒤에도 0.5초 더 모으면 피해 최대 +25%");
+        power("sonic_reach", "멀리 울림", Category.WEAPON, Rarity.COMMON, 4, "resonance", "공명포 사거리 +3블록");
         power("tidal", "해일", Category.WEAPON, Rarity.RARE, 1, "trident", "던진 삼지창이 닿은 자리에 물보라와 구속");
         power("war_cry", "전투 함성", Category.PARTY, Rarity.RARE, 2, null, "나와 12블록 안 파티원의 피해 +10%");
-        power("guardian_bond", "수호 결속", Category.PARTY, Rarity.RARE, 1, null, "8블록 안 파티원이 받는 피해의 15%를 대신 받아요");
-        power("revive_oath", "부활의 맹세", Category.PARTY, Rarity.MYSTIC, 1, null, "파티원이 죽을 피해를 받으면 체력 4로 버티게 해요");
+        power("guardian_bond", "수호 결속", Category.PARTY, Rarity.RARE, 1, null, "8블록 안 파티원이 받는 피해의 15%를 대신 받아요. 내가 받는 피해 -10%");
+        power("revive_oath", "부활의 맹세", Category.PARTY, Rarity.MYSTIC, 1, null, "파티원이 죽을 피해를 받으면 체력 4로 버티게 해요. 층마다 1번, 나에게는 안 돼요");
         power("blood_pact", "피의 계약", Category.TRADE, Rarity.TRADE, 1, null, "피해 +35%. 대신 최대 체력 -6");
         power("glass_cannon", "유리 대포", Category.TRADE, Rarity.TRADE, 1, null, "피해 +50%. 대신 받는 피해 +35%");
         power("greed", "탐욕의 대가", Category.TRADE, Rarity.TRADE, 1, null, "은화 획득 +40%. 대신 물약 회복량 -50%");

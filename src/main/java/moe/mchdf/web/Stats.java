@@ -16,6 +16,13 @@ public final class Stats {
 
     private static final String ENTRY_COLUMNS =
             "e.id, e.started_at, e.ended_at, e.party_size, e.outcome, e.runs_cleared, e.max_depth";
+    /**
+     * A {@link PlayerRef} from the row p of players. A name is on two accounts when one gave it up and has not been back
+     * since: it opens the page of the one seen last ({@link #findPlayer}), so the other's page goes by the UUID.
+     */
+    private static final String PLAYER_COLUMNS = """
+            p.uuid, p.name, p.nick, CASE WHEN EXISTS (SELECT 1 FROM players o
+                WHERE o.name = p.name COLLATE NOCASE AND o.last_seen > p.last_seen) THEN p.uuid ELSE p.name END AS page""";
 
     private final Db db;
     /** Whether the plugin's file records power-ups yet: older files have neither the table nor the column. */
@@ -75,12 +82,13 @@ public final class Stats {
         return db.one("SELECT skin FROM players WHERE uuid = ?", rs -> rs.getBytes(1), uuid);
     }
 
-    /** The deepest finished entry of each party size, ties to the earlier one. */
+    /** The deepest finished entry of each party size, in the order of {@link #topEntries}. */
     public List<SizeRecord> records() {
         List<Entry> best = db.list("""
                 SELECT %s FROM (
                     SELECT e.*, ROW_NUMBER() OVER (PARTITION BY party_size
-                        ORDER BY max_depth DESC, runs_cleared DESC, ended_at - started_at, started_at) AS rk
+                        ORDER BY max_depth DESC, runs_cleared DESC, outcome = 'abandon',
+                                 ended_at - started_at, started_at) AS rk
                     FROM entries e WHERE ended_at IS NOT NULL
                 ) e WHERE rk = 1 ORDER BY party_size""".formatted(ENTRY_COLUMNS), Stats::entry);
         return withMembers(best).stream().map(e -> new SizeRecord(e.partySize(), e)).toList();
@@ -128,20 +136,24 @@ public final class Stats {
 
     // ---- rankings ----
 
-    /** Finished entries, deepest first. partySize 0 means any. */
+    /**
+     * Finished entries, deepest first. Of entries equal in depth and runs the quicker one is ahead, but an abandoned
+     * one is behind them all: giving up at once is no record. partySize 0 means any.
+     */
     public List<Entry> topEntries(int partySize, long since, int limit) {
         return withMembers(db.list("""
                 SELECT %s FROM entries e
                 WHERE e.ended_at IS NOT NULL AND e.started_at >= ? AND (? = 0 OR e.party_size = ?)
-                ORDER BY e.max_depth DESC, e.runs_cleared DESC, e.ended_at - e.started_at, e.started_at
+                ORDER BY e.max_depth DESC, e.runs_cleared DESC, e.outcome = 'abandon', e.ended_at - e.started_at, e.started_at
                 LIMIT ?""".formatted(ENTRY_COLUMNS), Stats::entry, since, partySize, partySize, limit));
     }
 
     /** Each player's deepest depth, one row per player. */
     public List<DepthRank> personalBests(int partySize, long since, int limit) {
         return db.list("""
-                SELECT uuid, name, nick, depth, runs_cleared, entry_id, started_at FROM (
-                    SELECT p.uuid, p.name, p.nick, ep.depth, ep.runs_cleared, ep.entry_id, e.started_at,
+                SELECT uuid, name, nick, page, depth, runs_cleared, entry_id, started_at,
+                       RANK() OVER (ORDER BY depth DESC, runs_cleared DESC, started_at) AS place FROM (
+                    SELECT %s, ep.depth, ep.runs_cleared, ep.entry_id, e.started_at,
                            ROW_NUMBER() OVER (PARTITION BY ep.uuid
                                ORDER BY ep.depth DESC, ep.runs_cleared DESC, e.started_at) AS rk
                     FROM entry_players ep
@@ -149,8 +161,8 @@ public final class Stats {
                     JOIN players p ON p.uuid = ep.uuid
                     WHERE e.ended_at IS NOT NULL AND e.started_at >= ? AND (? = 0 OR e.party_size = ?)
                 ) WHERE rk = 1
-                ORDER BY depth DESC, runs_cleared DESC, started_at LIMIT ?""",
-                rs -> new DepthRank(player(rs), rs.getInt("depth"), rs.getInt("runs_cleared"),
+                ORDER BY place, name COLLATE NOCASE LIMIT ?""".formatted(PLAYER_COLUMNS),
+                rs -> new DepthRank(rs.getInt("place"), player(rs), rs.getInt("depth"), rs.getInt("runs_cleared"),
                         rs.getLong("entry_id"), rs.getLong("started_at")),
                 since, partySize, partySize, limit);
     }
@@ -230,22 +242,23 @@ public final class Stats {
     // ---- players ----
 
     public List<PlayerRow> players(String query) {
-        String like = "%" + query + "%";
         return db.list("""
-                SELECT p.uuid, p.name, p.nick, COUNT(ep.entry_id) AS entries, COALESCE(MAX(ep.depth), 0) AS best,
+                SELECT %s, COUNT(ep.entry_id) AS entries, COALESCE(MAX(ep.depth), 0) AS best,
                        COALESCE(SUM(ep.result = 'return'), 0) AS returns, MAX(e.started_at) AS last_played
                 FROM players p
                 JOIN entry_players ep ON ep.uuid = p.uuid
                 JOIN entries e ON e.id = ep.entry_id
-                WHERE ? = '' OR p.name LIKE ? OR p.nick LIKE ?
-                GROUP BY p.uuid ORDER BY last_played DESC""",
+                WHERE ? = '' OR instr(lower(p.name), lower(?)) > 0 OR instr(lower(p.nick), lower(?)) > 0
+                GROUP BY p.uuid ORDER BY last_played DESC""".formatted(PLAYER_COLUMNS),
                 rs -> new PlayerRow(player(rs), rs.getLong("entries"), rs.getInt("best"), rs.getLong("returns"),
-                        rs.getLong("last_played")), query, like, like);
+                        rs.getLong("last_played")), query, query, query);
     }
 
+    /** The player with this Minecraft name or UUID, or null. Of two accounts with the name, the one that has it now. */
     public PlayerRef findPlayer(String name) {
-        return db.one("SELECT uuid, name, nick FROM players WHERE name = ? COLLATE NOCASE OR uuid = ?",
-                Stats::player, name, name);
+        return db.one("""
+                SELECT %s FROM players p WHERE p.name = ? COLLATE NOCASE OR p.uuid = ?
+                ORDER BY p.last_seen DESC""".formatted(PLAYER_COLUMNS), Stats::player, name, name);
     }
 
     public Profile profile(PlayerRef p) {
@@ -342,11 +355,11 @@ public final class Stats {
 
     public List<Partner> partners(PlayerRef p, int limit) {
         return db.list("""
-                SELECT o.uuid, o.name, o.nick, COUNT(*) AS together
+                SELECT %s, COUNT(*) AS together
                 FROM entry_players a
                 JOIN entry_players b ON b.entry_id = a.entry_id AND b.uuid <> a.uuid
-                JOIN players o ON o.uuid = b.uuid
-                WHERE a.uuid = ? GROUP BY b.uuid ORDER BY together DESC LIMIT ?""",
+                JOIN players p ON p.uuid = b.uuid
+                WHERE a.uuid = ? GROUP BY b.uuid ORDER BY together DESC LIMIT ?""".formatted(PLAYER_COLUMNS),
                 rs -> new Partner(player(rs), rs.getLong("together")), p.uuid(), limit);
     }
 
@@ -492,7 +505,7 @@ public final class Stats {
     }
 
     private static PlayerRef player(ResultSet rs) throws SQLException {
-        return new PlayerRef(rs.getString("uuid"), rs.getString("name"), rs.getString("nick"));
+        return new PlayerRef(rs.getString("uuid"), rs.getString("name"), rs.getString("nick"), rs.getString("page"));
     }
 
     /** Fills in each entry's members with one query. */
@@ -501,8 +514,8 @@ public final class Stats {
         String ids = entries.stream().map(e -> Long.toString(e.id())).collect(Collectors.joining(","));
         Map<Long, List<Member>> members = new HashMap<>();
         db.list("""
-                SELECT ep.*, p.name, p.nick FROM entry_players ep JOIN players p ON p.uuid = ep.uuid
-                WHERE ep.entry_id IN (%s) ORDER BY ep.depth DESC, p.name""".formatted(ids), rs -> {
+                SELECT ep.*, %s FROM entry_players ep JOIN players p ON p.uuid = ep.uuid
+                WHERE ep.entry_id IN (%s) ORDER BY ep.depth DESC, p.name""".formatted(PLAYER_COLUMNS, ids), rs -> {
             int tier = rs.getInt("weapon_tier");
             Integer weaponTier = rs.wasNull() ? null : tier;
             members.computeIfAbsent(rs.getLong("entry_id"), k -> new ArrayList<>()).add(new Member(
@@ -526,8 +539,8 @@ public final class Stats {
         if (entryIds.isEmpty()) return out;
         String ids = entryIds.stream().map(String::valueOf).collect(Collectors.joining(","));
         db.list("""
-                SELECT ep.entry_id, p.uuid, p.name, p.nick FROM entry_players ep JOIN players p ON p.uuid = ep.uuid
-                WHERE ep.entry_id IN (%s) ORDER BY p.name""".formatted(ids), rs -> {
+                SELECT ep.entry_id, %s FROM entry_players ep JOIN players p ON p.uuid = ep.uuid
+                WHERE ep.entry_id IN (%s) ORDER BY p.name""".formatted(PLAYER_COLUMNS, ids), rs -> {
             out.computeIfAbsent(rs.getLong("entry_id"), k -> new ArrayList<>()).add(player(rs));
             return null;
         });
