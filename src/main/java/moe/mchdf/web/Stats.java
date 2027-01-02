@@ -75,11 +75,6 @@ public final class Stats {
         return db.one("SELECT skin FROM players WHERE uuid = ?", rs -> rs.getBytes(1), uuid);
     }
 
-    public List<Entry> recentEntries(int limit) {
-        return withMembers(db.list("SELECT " + ENTRY_COLUMNS + " FROM entries e ORDER BY e.started_at DESC LIMIT ?",
-                Stats::entry, limit));
-    }
-
     /** The deepest finished entry of each party size, ties to the earlier one. */
     public List<SizeRecord> records() {
         List<Entry> best = db.list("""
@@ -89,6 +84,46 @@ public final class Stats {
                     FROM entries e WHERE ended_at IS NOT NULL
                 ) e WHERE rk = 1 ORDER BY party_size""".formatted(ENTRY_COLUMNS), Stats::entry);
         return withMembers(best).stream().map(e -> new SizeRecord(e.partySize(), e)).toList();
+    }
+
+    // ---- every entry ----
+
+    /** One page of the entries that pass the filter, newest first. A page past the end shows the last one. */
+    public EntryLog entryLog(EntryFilter filter, int page, int pageSize) {
+        List<Object> args = new ArrayList<>();
+        StringBuilder where = new StringBuilder();
+        if (filter.size() > 0) {
+            where.append(" AND e.party_size = ?");
+            args.add(filter.size());
+        }
+        if (filter.outcome() != null) {
+            where.append(" AND e.outcome = ?");
+            args.add(filter.outcome());
+        }
+        if (filter.zone() != null) {
+            where.append(" AND e.max_depth BETWEEN ? AND ?");
+            args.add(filter.zone().from);
+            args.add(filter.zone().to);
+        }
+        if (!filter.name().isEmpty()) {
+            // instr, not LIKE: "_" is common in Minecraft names and would match any letter.
+            where.append(" AND ").append("""
+                    EXISTS (SELECT 1 FROM entry_players ep JOIN players p ON p.uuid = ep.uuid
+                        WHERE ep.entry_id = e.id
+                            AND (instr(lower(p.name), lower(?)) > 0 OR instr(lower(p.nick), lower(?)) > 0))""");
+            args.add(filter.name());
+            args.add(filter.name());
+        }
+        String select = "SELECT " + ENTRY_COLUMNS + " FROM entries e WHERE e.ended_at IS ";
+        String order = " ORDER BY e.started_at DESC, e.id DESC";
+        List<Entry> live = db.list(select + "NULL" + where + order, Stats::entry, args.toArray());
+        long finished = db.count("SELECT COUNT(*) FROM entries e WHERE e.ended_at IS NOT NULL" + where, args.toArray());
+        int pages = (int) Math.max(1, (finished + pageSize - 1) / pageSize);
+        int shown = Math.clamp(page, 1, pages);
+        args.add(pageSize);
+        args.add((shown - 1) * pageSize);
+        List<Entry> rows = db.list(select + "NOT NULL" + where + order + " LIMIT ? OFFSET ?", Stats::entry, args.toArray());
+        return new EntryLog(filter, withMembers(live), withMembers(rows), live.size() + finished, shown, pages);
     }
 
     // ---- rankings ----

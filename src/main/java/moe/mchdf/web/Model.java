@@ -2,7 +2,9 @@ package moe.mchdf.web;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /** What the pages show. Built by {@link Stats}, read by the jte templates. */
 public final class Model {
@@ -180,15 +182,75 @@ public final class Model {
             return ascending ? order.ascending : order.descending;
         }
 
-        /** Page numbers to show: the first, the last and two around the current one; 0 marks a gap. */
-        public List<Integer> numbers() {
-            List<Integer> out = new java.util.ArrayList<>();
-            for (int i = 1; i <= pages; i++) {
-                if (i == 1 || i == pages || Math.abs(i - page) <= 2) out.add(i);
-                else if (!out.isEmpty() && out.getLast() != 0) out.add(0);
-            }
-            return out;
+    }
+
+    /** What the list of every entry is narrowed to. 0, null and "" mean any. */
+    public record EntryFilter(int size, String outcome, Names.Zone zone, String name) {
+
+        public static final List<String> OUTCOMES = List.of("return", "wipe", "abandon");
+        private static final int MAX_NAME = 40;
+
+        /** Reads a filter from query parameters; anything unknown counts as any. */
+        public static EntryFilter of(int size, String outcome, String zone, String name) {
+            String n = name == null ? "" : name.strip();
+            return new EntryFilter(size, outcome != null && OUTCOMES.contains(outcome) ? outcome : null, Names.Zone.byCss(zone),
+                    n.length() > MAX_NAME ? n.substring(0, MAX_NAME) : n);
         }
+
+        public EntryFilter withSize(int size) {
+            return new EntryFilter(size, outcome, zone, name);
+        }
+
+        public EntryFilter withOutcome(String outcome) {
+            return new EntryFilter(size, outcome, zone, name);
+        }
+
+        public EntryFilter withZone(Names.Zone zone) {
+            return new EntryFilter(size, outcome, zone, name);
+        }
+
+        public EntryFilter withoutName() {
+            return new EntryFilter(size, outcome, zone, "");
+        }
+
+        public boolean any() {
+            return size == 0 && outcome == null && zone == null && name.isEmpty();
+        }
+
+        /** Whether the player is one the name filter asks for, so the list can point them out. */
+        public boolean names(PlayerRef p) {
+            String n = name.toLowerCase(Locale.ROOT);
+            return !n.isEmpty() && (p.name().toLowerCase(Locale.ROOT).contains(n)
+                    || p.nick() != null && p.nick().toLowerCase(Locale.ROOT).contains(n));
+        }
+
+        public String url(int page) {
+            StringBuilder q = new StringBuilder();
+            if (size > 0) q.append("&size=").append(size);
+            if (outcome != null) q.append("&result=").append(outcome);
+            if (zone != null) q.append("&zone=").append(zone.css);
+            if (!name.isEmpty()) q.append("&name=").append(URLEncoder.encode(name, StandardCharsets.UTF_8));
+            if (page > 1) q.append("&page=").append(page);
+            return "/entries" + (q.isEmpty() ? "" : "?" + q.substring(1));
+        }
+
+        public String url() {
+            return url(1);
+        }
+    }
+
+    /** One page of every entry, newest first; the ones still going on are kept apart. */
+    public record EntryLog(EntryFilter filter, List<Entry> live, List<Entry> finished, long total, int page, int pages) {
+    }
+
+    /** Page numbers to show: the first, the last and two around the current one; 0 marks a gap. */
+    public static List<Integer> pageNumbers(int page, int pages) {
+        List<Integer> out = new ArrayList<>();
+        for (int i = 1; i <= pages; i++) {
+            if (i == 1 || i == pages || Math.abs(i - page) <= 2) out.add(i);
+            else if (!out.isEmpty() && out.getLast() != 0) out.add(0);
+        }
+        return out;
     }
 
     public record Count(String key, long count) {

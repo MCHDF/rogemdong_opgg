@@ -31,6 +31,9 @@ public final class App {
     /** Entries per page of a player's record list. */
     private static final int PAGE_SIZE = 10;
 
+    /** Entries per page of the list of every entry. */
+    private static final int LOG_PAGE_SIZE = 20;
+
     private record Head(byte[] png, long at) {
     }
 
@@ -69,6 +72,7 @@ public final class App {
             config.routes.get("/powers", app.page(app::powers));
             config.routes.get("/players", app.page(app::players));
             config.routes.get("/players/{name}", app.page(app::player));
+            config.routes.get("/entries", app.page(app::entries));
             config.routes.get("/entries/{id}", app.page(app::entry));
             config.routes.get("/heads/{uuid}.png", app::head);
             if (login != null) {
@@ -110,8 +114,14 @@ public final class App {
                 "totals", stats().totals(),
                 "descent", stats().descent(),
                 "records", stats().records(),
-                "recent", stats().recentEntries(12),
                 "weekly", stats().personalBests(0, Fmt.weekStart(), 8)));
+    }
+
+    private void entries(Context ctx) {
+        Model.EntryFilter filter = Model.EntryFilter.of(parseInt(ctx.queryParam("size"), 0, 0, 4),
+                ctx.queryParam("result"), ctx.queryParam("zone"), ctx.queryParam("name"));
+        int page = parseInt(ctx.queryParam("page"), 1, 1, Integer.MAX_VALUE);
+        render(ctx, "entries.jte", Map.of("log", stats().entryLog(filter, page, LOG_PAGE_SIZE)));
     }
 
     private void rankings(Context ctx) {
