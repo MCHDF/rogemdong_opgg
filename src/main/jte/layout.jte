@@ -1,4 +1,5 @@
 @import gg.jte.Content
+@import moe.mchdf.web.Assets
 @import moe.mchdf.web.Model.Viewer
 @param Viewer viewer
 @param String title
@@ -15,9 +16,9 @@
     <link rel="preconnect" href="https://cdn.jsdelivr.net">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/galmuri.css">
-    <link rel="stylesheet" href="/style.css">
-    <script src="/refresh.js" defer></script>
-    @if(viewer.account() != null)<script src="/account.js" defer></script>@endif
+    <link rel="stylesheet" href="${Assets.url("/style.css")}">
+    <script src="${Assets.url("/refresh.js")}" defer></script>
+    @if(viewer.account() != null)<script src="${Assets.url("/account.js")}" defer></script>@endif
 </head>
 <body>
 <header class="top">
@@ -32,6 +33,7 @@
         </a>
         <nav class="nav">
             <a href="/" class="${"home".equals(nav) ? "on" : ""}">홈</a>
+            <a href="/entries" class="${"entries".equals(nav) ? "on" : ""}">전적</a>
             <a href="/rankings" class="${"rankings".equals(nav) ? "on" : ""}">랭킹</a>
             <a href="/bosses" class="${"bosses".equals(nav) ? "on" : ""}">보스</a>
             <a href="/powers" class="${"powers".equals(nav) ? "on" : ""}">파워업</a>

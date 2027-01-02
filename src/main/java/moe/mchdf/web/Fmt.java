@@ -42,6 +42,12 @@ public final class Fmt {
         return s + "초";
     }
 
+    /** "14분째", "1시간 4분째": how long something still going on has lasted. */
+    public static String soFar(long ms) {
+        if (ms < 60_000) return "방금 시작";
+        return (ms >= 3_600_000 ? duration(ms) : ms / 60_000 + "분") + "째";
+    }
+
     /** "2:05.3", for boss fight times where tenths matter. */
     public static String clock(long ms) {
         long tenths = ms / 100;

@@ -6,7 +6,6 @@
 @param Totals totals
 @param Descent descent
 @param List<SizeRecord> records
-@param List<Entry> recent
 @param List<DepthRank> weekly
 @template.layout(viewer = viewer, title = "홈", nav = "home", content = @`
     <section class="hero">
@@ -86,30 +85,20 @@
         @endfor
     </section>
 
-    <div class="cols">
-        <section>
-            <h2 class="section-title">최근 판 <a class="more" href="/rankings">랭킹 보기</a></h2>
-            <div class="list">
-                @for(var e : recent)
-                    @template.tag.entryRow(entry = e)
-                @endfor
-            </div>
-        </section>
-        <aside>
-            <h2 class="section-title">이번 주 개인 최고 깊이</h2>
-            @if(weekly.isEmpty())
-                <p class="dim card pad">이번 주에는 아직 끝난 판이 없어요.</p>
-            @else
-                <ol class="rank-list card">
-                    @for(var r : weekly)
-                        <li>
-                            <span class="rank-no">${weekly.indexOf(r) + 1}</span>
-                            @template.tag.player(player = r.player())
-                            <a href="/entries/${r.entryId()}">@template.tag.depth(depth = r.depth())</a>
-                        </li>
-                    @endfor
-                </ol>
-            @endif
-        </aside>
-    </div>
+    <h2 class="section-title">이번 주 개인 최고 깊이 <a class="more" href="/rankings?period=week">랭킹 보기</a></h2>
+    @if(weekly.isEmpty())
+        <p class="dim card pad">이번 주에는 아직 끝난 판이 없어요.</p>
+    @else
+        !{int rows = (weekly.size() + 1) / 2;}
+        <ol class="rank-list two card" style="--rows:${rows}">
+            @for(var r : weekly)
+                !{int rank = weekly.indexOf(r) + 1;}
+                <li class="${rank == rows + 1 ? "column-top" : ""}">
+                    <span class="rank-no">${rank}</span>
+                    @template.tag.player(player = r.player())
+                    <a href="/entries/${r.entryId()}">@template.tag.depth(depth = r.depth())</a>
+                </li>
+            @endfor
+        </ol>
+    @endif
 `)

@@ -132,15 +132,5 @@
         </tbody>
     </table>
     @endif
-    @if(list.pages() > 1)
-        <nav class="pager" aria-label="페이지">
-            @if(list.page() > 1)<a href="${list.page(list.page() - 1)}" rel="prev">이전</a>@else<span class="off">이전</span>@endif
-            @for(int n : list.numbers())
-                @if(n == 0)<span class="gap">…</span>
-                @elseif(n == list.page())<span class="on" aria-current="page">${n}</span>
-                @else<a href="${list.page(n)}">${n}</a>@endif
-            @endfor
-            @if(list.page() < list.pages())<a href="${list.page(list.page() + 1)}" rel="next">다음</a>@else<span class="off">다음</span>@endif
-        </nav>
-    @endif
+    @template.tag.pager(page = list.page(), pages = list.pages(), link = list::page)
 `)

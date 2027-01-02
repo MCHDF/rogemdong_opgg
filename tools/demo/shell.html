@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/galmuri.css">
 <style>
 /*CSS*/
+[hidden] { display: none !important; }
 .preview-note { color: var(--dim); font-size: 13px; }
 .loading { padding: 80px 0; text-align: center; color: var(--dim); }
 </style>
@@ -26,6 +27,7 @@
         </a>
         <nav class="nav" id="nav">
             <a href="#home" data-nav="home">홈</a>
+            <a href="#entries" data-nav="entries">전적</a>
             <a href="#rankings-0" data-nav="rankings">랭킹</a>
             <a href="#bosses" data-nav="bosses">보스</a>
             <a href="#powers-category" data-nav="powers">파워업</a>
@@ -75,6 +77,46 @@ const applyFilter = () => {
   }
 };
 
+// The entry list holds every row; filtering and paging happen here (on the site, the server does both).
+const LOG_PAGE = 20;
+const filterEntries = (page = 1) => {
+  const form = document.getElementById('entry-filters');
+  if (!form) return;
+  const { size, result, zone, name } = Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, v.trim().toLowerCase()]));
+  const hits = name ? new Set(find(name).map(p => p.nick || p.name)) : null;
+  const ok = row => {
+    const names = [...row.querySelectorAll('.party-names span')];
+    for (const n of names) n.classList.toggle('hit', !!hits && hits.has(n.textContent));
+    return (!size || names.length === Number(size)) && (!result || !!row.querySelector('.pill.o-' + result))
+      && (!zone || !!row.querySelector('.depth.z-' + zone)) && (!hits || names.some(n => hits.has(n.textContent)));
+  };
+  const live = [...main.querySelectorAll('.live-now .entry-row')].filter(row => !(row.hidden = !ok(row)));
+  const done = [...main.querySelectorAll('.entry-log .entry-row')].filter(row => { row.hidden = true; return ok(row); });
+  const pages = Math.max(1, Math.ceil(done.length / LOG_PAGE));
+  for (const row of done.slice((page - 1) * LOG_PAGE, page * LOG_PAGE)) row.hidden = false;
+  const section = main.querySelector('.live-now');
+  if (section) { section.hidden = !live.length; section.querySelector('p').textContent = `던전 안 · ${live.length}팀`; }
+  main.querySelector('.entry-log').hidden = !done.length;
+  main.querySelector('.entry-none').hidden = live.length + done.length > 0;
+  main.querySelector('[data-part=total] b').textContent = (live.length + done.length).toLocaleString('ko-KR');
+  for (const group of form.querySelectorAll('.chips'))
+    [...group.children].forEach((chip, i) => {
+      const on = i === form.elements[group.dataset.part].selectedIndex;
+      chip.classList.toggle('rest', on && i === 0);
+      chip.classList.toggle('on', on && i > 0);
+    });
+  const at = (n, label = n) => `<a href="#entries" data-page="${n}">${label}</a>`, off = label => `<span class="off">${label}</span>`;
+  let html = page > 1 ? at(page - 1, '이전') : off('이전');
+  for (let n = 1; n <= pages; n++) {
+    if (n === page) html += `<span class="on">${n}</span>`;
+    else if (n === 1 || n === pages || Math.abs(n - page) <= 2) html += at(n);
+    else if (Math.abs(n - page) === 3) html += '<span class="gap">…</span>';
+  }
+  const pager = main.querySelector('.pager');
+  pager.innerHTML = html + (page < pages ? at(page + 1, '다음') : off('다음'));
+  pager.hidden = pages === 1;
+};
+
 const show = () => {
   if (!pages) return;
   const id = location.hash.slice(1) || 'home';
@@ -94,12 +136,28 @@ const show = () => {
   document.title = page.title + ' · 로겜동 던전 전적 미리보기';
   for (const a of nav.querySelectorAll('a')) a.classList.toggle('on', a.dataset.nav === page.nav);
   if (page.id === 'players') applyFilter(); else filter = '';
+  filterEntries();
   const list = page.id.includes('~') && document.getElementById('records');
   if (list) list.scrollIntoView(); else window.scrollTo(0, 0);
 };
 
+document.addEventListener('input', e => { if (e.target.closest('#entry-filters')) filterEntries(); });
+document.addEventListener('click', e => {
+  const link = e.target.closest('#entry-filters a, .entry-none a, .pager [data-page]');
+  if (!link) return;
+  e.preventDefault();
+  if (link.dataset.page) { filterEntries(Number(link.dataset.page)); window.scrollTo(0, 0); return; }
+  const form = document.getElementById('entry-filters');
+  const group = link.closest('.chips');
+  if (group) form.elements[group.dataset.part].selectedIndex = [...group.children].indexOf(link);
+  else if (link.matches('.name-clear')) { form.elements.name.value = ''; form.elements.name.focus(); }
+  else for (const field of form.elements) field.value = '';
+  filterEntries();
+});
+
 document.addEventListener('submit', e => {
   e.preventDefault();
+  if (e.target.id === 'entry-filters') return;
   const input = e.target.querySelector('input[name=q]');
   search(input ? input.value : '');
   if (e.target.id === 'search' && input) input.value = '';

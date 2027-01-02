@@ -137,6 +137,8 @@ https://rogem.mchdf.moe/
 ├── /bosses, /bosses/{id}         보스 도감, 보스 한 명 (예: /bosses/deep_warden)
 ├── /powers                       파워업 (?sort=rate|depth|return)
 ├── /players, /players/{MC 이름}   플레이어 검색, 프로필 (닉네임이 아니라 MC 이름)
+├── /entries                      전적: 모든 판 (?size=1~4, &result=return|wipe|abandon,
+│                                 &zone=shallow|middle|deep|abyss, &name=닉네임, &page=2)
 ├── /entries/{판 번호}             한 판 상세
 ├── /boss-viewer.html?boss={id}   패턴 뷰어 단독 (&view=cctv, &view=fp)
 ├── /login, /login/callback       디스코드 로그인 (켰을 때만), 로그아웃은 POST /logout
@@ -206,11 +208,12 @@ Environment variables:
   ./gradlew seed && ./gradlew installDist && build/install/mcutil-web/bin/mcutil-web &
   python3 tools/demo/export.py dungeon.db docs/demo src/main/resources/static/style.css
   ```
-  `tools/demo/shell.html`이 데모의 틀(메뉴·검색·해시 라우팅)이고, `export.py`가 모든 페이지·정렬·쪽 번호 조합을 `pages.json`에 담는다. 플레이어 얼굴은 데이터 URL로, 패턴 뷰어와 Three.js 묶음은 파일로 복사한다.
+  `tools/demo/shell.html`이 데모의 틀(메뉴·검색·해시 라우팅)이고, `export.py`가 모든 페이지·정렬·쪽 번호 조합을 `pages.json`에 담는다. 전적은 모든 판을 한 페이지에 담고, 거르기와 쪽 나누기는 `shell.html`이 한다. 플레이어 얼굴은 데이터 URL로, 패턴 뷰어와 Three.js 묶음은 파일로 복사한다.
 
 ## 페이지
 
-- `/` 전체 통계, 인원별 최고 기록, 최근 판, 이번 주 개인 최고 깊이
+- `/` 전체 통계, 인원별 최고 기록, 이번 주 개인 최고 깊이
+- `/entries?size=1..4&result=return|wipe|abandon&zone=shallow|middle|deep|abyss&name=…&page=…` 전적: 모든 판을 최근 순으로 20판씩. 진행 중인 판은 위에 따로 둔다. 인원·결과·깊이 구간·닉네임(일부만 적어도 되고 MC 이름도 됨)으로 거른다. 필터를 바꾸면 `entries.js`가 목록만 갈아 끼우고, 스크립트가 꺼져 있으면 링크와 폼으로 동작한다
 - `/rankings?size=0..4&period=week` 파티 깊이 랭킹(깊이 → 회차 → 시간), 개인 최고 깊이
 - `/bosses` 보스 도감: 구간별 보스의 도전 수, 처치율, 평균·최단 처치 시간과 그 파티
 - `/bosses/{id}` 보스 한 명: 인원별·각성 기록, 가장 빠른 처치와 최근 도전, 패턴 뷰어

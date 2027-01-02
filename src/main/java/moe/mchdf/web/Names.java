@@ -11,25 +11,34 @@ import java.util.Map;
 public final class Names {
 
     public enum Zone {
-        SHALLOW("얕은 곳", "shallow", "D1~2"), MIDDLE("중간", "middle", "D3~4"),
-        DEEP("깊은 곳", "deep", "D5~8"), ABYSS("심연", "abyss", "D9~");
+        SHALLOW("얕은 곳", "shallow", "D1~2", 0, 2), MIDDLE("중간", "middle", "D3~4", 3, 4),
+        DEEP("깊은 곳", "deep", "D5~8", 5, 8), ABYSS("심연", "abyss", "D9~", 9, Integer.MAX_VALUE);
 
         public final String label;
         public final String css;
         public final String range;
+        /** The first and last depth of the zone. Depth 0 (not on a floor yet) counts as the first zone. */
+        public final int from;
+        public final int to;
 
-        Zone(String label, String css, String range) {
+        Zone(String label, String css, String range, int from, int to) {
             this.label = label;
             this.css = css;
             this.range = range;
+            this.from = from;
+            this.to = to;
         }
 
         /** Depth.Zone of the plugin: D1~2, D3~4, D5~8, D9~. */
         public static Zone of(int depth) {
-            if (depth <= 2) return SHALLOW;
-            if (depth <= 4) return MIDDLE;
-            if (depth <= 8) return DEEP;
+            for (Zone z : values()) if (depth <= z.to) return z;
             return ABYSS;
+        }
+
+        /** The zone with this css name, or null. */
+        public static Zone byCss(String css) {
+            for (Zone z : values()) if (z.css.equals(css)) return z;
+            return null;
         }
     }
 
