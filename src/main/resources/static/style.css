@@ -263,7 +263,8 @@ main.wrap { padding-top: 44px; padding-bottom: 72px; }
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06), 0 2px 0 rgba(0, 0, 0, .45);
 }
 .avatar img { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
-.player { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; white-space: nowrap; }
+.player { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; font-weight: 600; white-space: nowrap; }
+.player > span:last-child { overflow: hidden; text-overflow: ellipsis; }
 .player:hover > span:last-child { color: var(--gold); }
 .stack { display: inline-flex; flex: none; }
 .stack .avatar + .avatar { margin-left: -5px; }
@@ -312,9 +313,9 @@ main.wrap { padding-top: 44px; padding-bottom: 72px; }
 .rank-list li + li { border-top: 1px solid var(--line); }
 .rank-list li > :last-child { margin-left: auto; }
 .rank-no { width: 24px; color: var(--dim); font-family: var(--pixel); font-weight: 700; text-align: center; }
-.rank-list li:nth-child(1) .rank-no, tr.top1 .rank-no { color: #ffd257; }
-.rank-list li:nth-child(2) .rank-no, tr.top2 .rank-no { color: #d4dae6; }
-.rank-list li:nth-child(3) .rank-no, tr.top3 .rank-no { color: #e09a62; }
+.top1 .rank-no { color: #ffd257; }
+.top2 .rank-no { color: #d4dae6; }
+.top3 .rank-no { color: #e09a62; }
 
 /* Two columns, read down the first and then the second. */
 @media (min-width: 641px) {
@@ -324,7 +325,7 @@ main.wrap { padding-top: 44px; padding-bottom: 72px; }
 
 /* ---- tables ---- */
 .table { width: 100%; border-collapse: separate; border-spacing: 0; overflow: hidden; }
-.table th { text-align: left; font-size: 13px; font-weight: 600; color: var(--dim); padding: 11px 14px; border-bottom: 1px solid var(--line); background: #16161b; }
+.table th { text-align: left; white-space: nowrap; font-size: 13px; font-weight: 600; color: var(--dim); padding: 11px 14px; border-bottom: 1px solid var(--line); background: #16161b; }
 .table th.num { text-align: right; }
 .table td { padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .table tr:last-child td { border-bottom: 0; }
@@ -332,6 +333,7 @@ main.wrap { padding-top: 44px; padding-bottom: 72px; }
 .table tr.faded td { opacity: .4; }
 .table tr.top1 td:first-child { box-shadow: inset 3px 0 0 #ffd257; }
 .party-cell { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; }
+.party-table td:last-child { white-space: normal; }
 
 /* ---- filters ---- */
 .filters { display: flex; flex-wrap: wrap; gap: 12px 24px; margin: 24px 0 0; }
@@ -464,6 +466,8 @@ main.wrap { padding-top: 44px; padding-bottom: 72px; }
     .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .tiles div:nth-child(4) { border-left: 0; }
     .tiles div:nth-child(n+4) { border-top: 1px solid var(--line); }
+    /* The cell with the names gets the room the other columns leave; a name too long for it ends in an ellipsis. */
+    .table td.fit { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
 }
 @media (max-width: 920px) {
     .top-inner {
@@ -481,7 +485,19 @@ main.wrap { padding-top: 44px; padding-bottom: 72px; }
 @media (max-width: 720px) {
     .nav a { padding: 8px 9px; }
     .nav a.on::after { left: 9px; right: 9px; }
+    .table th, .table td { padding-left: 8px; padding-right: 8px; }
+    /* A party member takes two lines: name, result, depth, then weapon, downs, rewards. A long name gets a line of its own. */
+    .party-table, .party-table tbody, .party-table td { display: block; }
+    .party-table thead { display: none; }
+    .party-table tr { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 12px 14px; }
+    .party-table tr + tr { border-top: 1px solid var(--line); }
+    .party-table td { padding: 0; border: 0; text-align: left; }
+    .party-table td:first-child { flex: 1 1 auto; min-width: calc(100% - 140px); max-width: 100%; }
+    .party-table td:nth-child(5)::before { content: "쓰러짐 "; color: var(--dim); }
+    .party-table .reward { margin-left: 0; }
+    .party-table td:last-child > .dim { display: none; }
 }
+@media (max-width: 340px) { .table:not(.party-table) :is(th, td) { padding-left: 5px; padding-right: 5px; } }
 @media (max-width: 360px) {
     .nav { gap: 0; }
     .nav a { padding: 8px 6px; }
@@ -506,11 +522,13 @@ main.wrap { padding-top: 44px; padding-bottom: 72px; }
     .entry-row.boss-fight { grid-template-columns: 56px 50px minmax(0, 1fr) auto; }
     .boss-fight .meta { display: block; }
     .boss-fight .meta .ago { display: none; }
+    .fight { gap: 8px; padding: 10px 12px; }
     .fight .size, .fight .awakened { display: none; }
+    .fight .floor, .fight-result, .fight .num { width: auto; }
+    .fight b { white-space: normal; word-break: keep-all; }
     .profile { flex-wrap: wrap; }
-    .table th:nth-child(n+5), .table td:nth-child(n+5) { display: none; }
-    /* The column a list is sorted by stays, so the order still makes sense on a phone. */
-    .records-table th:nth-child(4), .records-table td:nth-child(4) { display: none; }
+    /* A player's entries have too many columns for a phone. The one the list is sorted by stays, so the order still makes sense. */
+    .records-table th:nth-child(n+4), .records-table td:nth-child(n+4) { display: none; }
     .records-table:has(td.sorted:nth-child(6)) th:nth-child(6), .records-table td.sorted:nth-child(6),
     .records-table:has(td.sorted:nth-child(7)) th:nth-child(7), .records-table td.sorted:nth-child(7) { display: table-cell; }
 }
@@ -544,14 +562,19 @@ main.wrap { padding-top: 44px; padding-bottom: 72px; }
 .lead { max-width: 720px; margin: 8px 0 0; }
 .tiles.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .table-scroll { overflow-x: auto; }
-.power-table tr.group th { padding: 14px 16px 6px; font-size: 13px; color: var(--gold); text-align: left; background: var(--bg-deep); }
+.power-table tr.group th { padding-top: 14px; padding-bottom: 6px; font-size: 13px; color: var(--gold); text-align: left; background: var(--bg-deep); }
 .power-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
 .power-cell small { font-size: 12px; line-height: 1.4; }
 .rate { display: grid; grid-template-columns: minmax(60px, 1fr) 44px; align-items: center; gap: 8px; min-width: 120px; }
 .rate .bar span { --c: var(--rc); }
 .legend-note { font-size: 13px; margin: 8px 0 0; }
+/* Phones drop the .hide-sm columns of a table; an .only-sm line in another cell repeats the ones worth the room. */
+.only-sm { display: none; }
 @media (max-width: 640px) {
     .hide-sm { display: none; }
+    .only-sm { display: block; text-wrap: balance; }
+    .power-table .rate { grid-template-columns: 1fr; min-width: 44px; }
+    .power-table .rate .bar { display: none; }
     .tiles.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .tiles.four div:nth-child(3) { border-left: 0; }
     .tiles.four div:nth-child(n+3) { border-top: 1px solid var(--line); }

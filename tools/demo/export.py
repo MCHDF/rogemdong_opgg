@@ -43,7 +43,7 @@ pages += [("/entries", "entries"), ("/bosses", "bosses"), ("/players", "players"
 pages += [(f"/powers?sort={o}", None) for o in ("category", "rate", "depth", "return")]
 pages += [(f"/bosses/{b}", "") for b in ("bog_archer", "sand_king", "slime_lord", "gale_caster", "swamp_witch",
           "frost_hunter", "raid_chief", "fang_priest", "bastion_champion", "flame_watcher", "black_knight",
-          "pale_tree", "deep_warden")]
+          "pale_tree", "deep_warden", "void_queen")]
 pages += [(f"/players/{urllib.request.quote(name)}", "players") for _, name, _ in players]
 pages += [(f"/entries/{i}", "") for i in entry_ids]
 # Every order and page of each player's record list; only the list part is kept (see "base" below).

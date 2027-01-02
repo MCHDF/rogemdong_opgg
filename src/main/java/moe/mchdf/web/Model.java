@@ -35,7 +35,8 @@ public final class Model {
         }
     }
 
-    public record PlayerRef(String uuid, String name, String nick) {
+    /** @param page what follows /players/ in the address of their page: the name, or the UUID when another account has it now */
+    public record PlayerRef(String uuid, String name, String nick, String page) {
         /** The /nick when set, otherwise the Minecraft name. */
         public String display() {
             return nick != null && !nick.isBlank() ? nick : name;
@@ -46,7 +47,7 @@ public final class Model {
         }
 
         public String url() {
-            return "/players/" + name;
+            return "/players/" + page;
         }
 
         /** The face cut from the skin the plugin stored; 404 (and the initial shows) when there is none. */
@@ -73,6 +74,11 @@ public final class Model {
 
         public String outcomeCss() {
             return outcome == null ? "live" : outcome;
+        }
+
+        /** What the player did in this entry, or null when they were not in it. */
+        public Member member(PlayerRef p) {
+            return members.stream().filter(m -> m.player().uuid().equals(p.uuid())).findFirst().orElse(null);
         }
 
         public String url() {
@@ -119,7 +125,8 @@ public final class Model {
     public record SizeRecord(int partySize, Entry entry) {
     }
 
-    public record DepthRank(PlayerRef player, int depth, int runsCleared, long entryId, long at) {
+    /** A player's deepest entry. Two who got equally deep in the same entry share a rank, and the next one is skipped. */
+    public record DepthRank(int rank, PlayerRef player, int depth, int runsCleared, long entryId, long at) {
     }
 
     public record PlayerRow(PlayerRef player, long entries, int bestDepth, long returns, long lastPlayed) {

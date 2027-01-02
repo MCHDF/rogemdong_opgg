@@ -205,7 +205,7 @@ public final class SampleData {
                 }
 
                 Names.Zone zone = Names.Zone.of(depth);
-                List<Names.Boss> bosses = Names.BOSSES.values().stream().filter(b -> b.zone() == zone).toList();
+                List<Names.Boss> bosses = Names.BOSSES.values().stream().filter(b -> b.zone() == zone && !b.drawn()).toList();
                 Names.Boss boss = bosses.get(random.nextInt(bosses.size()));
                 boolean awakened = run >= 2 && random.nextDouble() < 0.3;
                 double win = Math.min(0.985, 1.02 * skill - 0.028 * depth - 0.04 * (run - 1) - (awakened ? 0.05 : 0));
