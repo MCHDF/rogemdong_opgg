@@ -24,6 +24,7 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -31,6 +32,7 @@ import java.util.stream.Collectors;
  *
  * Nothing is stored on the server: who is signed in travels in a cookie signed with a key made from the client
  * secret, so sessions survive a restart. Discord's access token is used once to read the account, then dropped.
+ * Admins are the accounts whose Discord ids the site was started with; that is checked on every request.
  */
 final class Login {
 
@@ -63,15 +65,20 @@ final class Login {
     private final String clientId;
     private final String clientSecret;
     private final String siteUrl;
+    private final Set<String> adminIds;
     private final SecretKeySpec key;
     private final SecureRandom random = new SecureRandom();
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 
-    /** @param siteUrl the address visitors use, such as https://rogem.mchdf.moe; Discord sends them back there */
-    Login(String clientId, String clientSecret, String siteUrl) {
+    /**
+     * @param siteUrl  the address visitors use, such as https://rogem.mchdf.moe; Discord sends them back there
+     * @param adminIds the Discord ids of the site's admins
+     */
+    Login(String clientId, String clientSecret, String siteUrl, Set<String> adminIds) {
         this.clientId = clientId;
         this.clientSecret = clientSecret;
         this.siteUrl = siteUrl.replaceAll("/+$", "");
+        this.adminIds = Set.copyOf(adminIds);
         this.key = new SecretKeySpec(hmac(new SecretKeySpec(clientSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"),
                 "rogem cookies"), "HmacSHA256");
     }
@@ -84,6 +91,19 @@ final class Login {
     /** The signed-in account, or null. */
     Model.Account account(Context ctx) {
         return open(SESSION_COOKIE, ctx.cookie(SESSION_COOKIE), Model.Account.class);
+    }
+
+    /** Whether the account, which may be null, is one of the admins. By id: names can be changed and reused. */
+    boolean isAdmin(Model.Account account) {
+        return account != null && adminIds.contains(account.id());
+    }
+
+    /**
+     * Whether a form or script on this site sent the request. SameSite=Lax keeps the session cookie out of posts from
+     * other sites, but not out of those from other subdomains of the same domain.
+     */
+    boolean fromThisSite(Context ctx) {
+        return siteUrl.equalsIgnoreCase(ctx.header("Origin"));
     }
 
     /** Sends the visitor to Discord, remembering the page they came from. */

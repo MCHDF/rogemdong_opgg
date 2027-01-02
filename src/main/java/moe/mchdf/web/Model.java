@@ -26,9 +26,10 @@ public final class Model {
      *
      * @param canLogin whether signing in is set up; without it the header shows no account at all
      * @param account  the signed-in account, or null
+     * @param admin    whether that account may remove entries
      * @param here     this page's path and query, to come back to
      */
-    public record Viewer(boolean canLogin, Account account, String here) {
+    public record Viewer(boolean canLogin, Account account, boolean admin, String here) {
         public String loginUrl() {
             return "/login?to=" + URLEncoder.encode(here, StandardCharsets.UTF_8);
         }

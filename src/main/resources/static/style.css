@@ -572,18 +572,18 @@ main.wrap { padding-top: 44px; padding-bottom: 72px; }
 .zone-chip.z-middle { --c: var(--z-middle); }
 .zone-chip.z-deep { --c: var(--z-deep); }
 .zone-chip.z-abyss { --c: var(--z-abyss); }
-.entry-filters input, .pick select {
+.entry-filters input, .filter-pick select {
     width: 100%; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel);
     color: var(--text); font: inherit; font-size: 14px; font-weight: 600;
 }
-.entry-filters input:hover, .pick select:hover { border-color: var(--line-2); }
+.entry-filters input:hover, .filter-pick select:hover { border-color: var(--line-2); }
 .entry-filters input::placeholder { color: var(--dim); opacity: 1; }
-.pick { display: none; position: relative; }
-.pick::after {
+.filter-pick { display: none; position: relative; }
+.filter-pick::after {
     content: ""; position: absolute; right: 15px; top: 16px; width: 7px; height: 7px; pointer-events: none;
     border: solid var(--dim); border-width: 0 2px 2px 0; transform: rotate(45deg);
 }
-.pick select { appearance: none; height: 44px; padding: 0 34px 0 13px; }
+.filter-pick select { appearance: none; height: 44px; padding: 0 34px 0 13px; }
 .name-filter { position: relative; flex: 0 0 220px; }
 .name-filter input { height: 46px; padding: 0 38px; }
 .name-filter svg { position: absolute; left: 13px; top: 14px; width: 17px; height: 17px; color: var(--dim); pointer-events: none; }
@@ -613,9 +613,9 @@ main.wrap { padding-top: 44px; padding-bottom: 72px; }
 @media (max-width: 640px) {
     .entry-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
     .entry-filters .chips, .filter-break, .entry-total { display: none; }
-    .pick { display: block; }
+    .filter-pick { display: block; }
     /* 16px, or iOS zooms the page in when one is tapped. */
-    .entry-filters input, .pick select { font-size: 16px; }
+    .entry-filters input, .filter-pick select { font-size: 16px; }
     .name-filter input { height: 44px; padding-left: 13px; }
     .name-filter svg { display: none; }
     .name-clear { height: 42px; }
@@ -630,4 +630,47 @@ main.wrap { padding-top: 44px; padding-bottom: 72px; }
     .log .party { grid-area: 2 / 1 / 3 / 4; }
     .log .took { grid-area: 2 / 4; font-size: 13px; }
     .log .at { grid-area: 1 / 4; }
+}
+
+/* ---- an admin's entry list: ticks, the bar under the list, and the question before removing ---- */
+.admin-tag { display: inline-block; margin: 2px 0 3px; padding: 0 7px; border-radius: 3px; background: color-mix(in srgb, var(--gold) 14%, transparent); color: var(--gold); font-size: 12px; font-weight: 700; line-height: 1.6; }
+.tick-row { display: grid; grid-template-columns: 46px minmax(0, 1fr); box-shadow: inset 3px 0 0 var(--row-c, var(--line-2)); }
+.tick-row + .tick-row { border-top: 1px solid var(--line); }
+.tick-row:has(.o-return) { --row-c: var(--o-return); }
+.tick-row:has(.o-wipe) { --row-c: var(--o-wipe); }
+.tick-row .entry-row { padding-left: 0; box-shadow: none; background: none; }
+.tick-row:hover { background: var(--panel-2); }
+.tick-row:has(:checked) { background: color-mix(in srgb, var(--gold) 9%, var(--panel)); }
+.tick { display: flex; align-items: center; justify-content: center; padding-left: 3px; cursor: pointer; }
+.tick input, .tick-all input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--gold); cursor: pointer; }
+.tick-bar {
+    position: sticky; bottom: 12px; z-index: 5; display: flex; align-items: center; gap: 8px 18px; margin-top: 12px; padding: 8px 8px 8px 17px;
+    background: var(--panel-2); border: 1px solid var(--line-2); border-radius: var(--radius); box-shadow: 0 10px 28px rgba(0, 0, 0, .5); font-size: 14px;
+}
+.tick-all { display: flex; align-items: center; gap: 11px; min-height: 40px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.tick-count { margin-left: auto; color: var(--soft); }
+.danger-btn {
+    min-height: 40px; padding: 0 18px; border: 1px solid transparent; border-radius: var(--radius); background: #d93a5a; color: #fff;
+    font: inherit; font-size: 14px; font-weight: 700; white-space: nowrap; cursor: pointer;
+}
+.danger-btn:hover { background: #e84c6b; }
+.danger-btn:disabled { background: var(--line); color: var(--dim); cursor: default; }
+#entry-ticks + .pager { margin-top: 28px; }
+.remove-dialog {
+    width: min(460px, calc(100vw - 32px)); padding: 22px; border: 1px solid var(--line-2); border-radius: var(--radius);
+    background: var(--panel); color: var(--text); box-shadow: 0 24px 60px rgba(0, 0, 0, .6);
+}
+.remove-dialog::backdrop { background: rgba(8, 8, 11, .7); }
+.remove-dialog h2 { font-size: 20px; }
+.remove-dialog ul { max-height: 232px; margin: 16px 0; padding: 0; overflow-y: auto; list-style: none; border: 1px solid var(--line); border-radius: var(--radius); }
+.remove-dialog li { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 9px 12px; font-size: 14px; }
+.remove-dialog li + li { border-top: 1px solid var(--line); }
+.remove-dialog li .at { color: var(--dim); white-space: nowrap; }
+.remove-dialog p { margin: 0; word-break: keep-all; color: var(--soft); font-size: 14px; }
+.remove-dialog .remove-error { margin-top: 12px; color: #ff8fa3; font-weight: 600; }
+.remove-dialog div { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+.remove-dialog .back-btn { min-height: 40px; font-family: inherit; cursor: pointer; }
+@media (max-width: 640px) {
+    .tick-row { grid-template-columns: 44px minmax(0, 1fr); }
+    .tick-bar { padding-left: 14px; }
 }

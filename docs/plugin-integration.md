@@ -16,10 +16,12 @@ HTTP API는 없다. **SQLite 파일 하나가 두 프로그램 사이의 계약(
 [Paper 서버 + MCUtil]  ──쓰기──▶  plugins/util/dungeon.db  ◀──읽기 전용──  [rogemdong_opgg 웹 서버]
 ```
 
+예외가 하나 있다. 사이트 관리자가 전적 목록에서 판을 제거하면 사이트가 그 판의 행을 지우고, 사본을 `removed_entries` 테이블에 남긴다. **끝난 판(`ended_at`이 있는 판)만** 지우므로 플러그인이 쓰고 있는 판은 건드리지 않는다. 플러그인은 `removed_entries`를 무시하면 된다.
+
 | 항목 | 규칙 |
 |---|---|
 | 파일 | `plugin.getDataFolder()/dungeon.db` (보통 `plugins/util/dungeon.db`). 사이트는 `MCUTIL_DB` 환경 변수로 이 경로를 연다 |
-| 주인 | **플러그인**이 테이블을 만들고(`CREATE TABLE IF NOT EXISTS`), WAL을 켜고, 모든 쓰기를 한다. 사이트는 절대 쓰지 않는다 |
+| 주인 | **플러그인**이 테이블을 만들고(`CREATE TABLE IF NOT EXISTS`), WAL을 켜고, 모든 쓰기를 한다. 사이트는 관리자가 끝난 판을 제거할 때만 쓴다 |
 | 저널 | `PRAGMA journal_mode = WAL` 필수. 그래야 사이트가 읽는 동안에도 플러그인 쓰기가 막히지 않는다 |
 | 시간 | 모두 epoch **밀리초** (`System.currentTimeMillis()`) |
 | id | 텍스트 id는 플러그인 enum의 id 그대로: `BossType.id`, `WeaponFamily` id, `PowerType.id`, `PowerCombo.name().toLowerCase()` |

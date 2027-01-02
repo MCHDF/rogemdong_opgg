@@ -15,7 +15,7 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The dungeon.db the plugin writes. The site only ever reads it. */
+/** The dungeon.db the plugin writes. The site only reads it, except when an admin removes entries ({@link Removal}). */
 public final class Db implements AutoCloseable {
 
     @FunctionalInterface
