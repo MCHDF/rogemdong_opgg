@@ -1,6 +1,6 @@
 # rogemdong_opgg — 로겜동 던전 전적 사이트 (프로토타입)
 
-[MCUtil](https://github.com/MCHDF/MCUtil-26.3) 플러그인이 쌓는 `dungeon.db`(SQLite)를 **읽기 전용**으로 열어 던전 전적을 보여 주는 웹 서버.
+[MCUtil](https://github.com/MCHDF/MCUtil-26.3) 플러그인이 쌓는 `dungeon.db`(SQLite)를 **읽기 전용**으로 열어 던전 전적을 보여 주는 웹 서버. 쓰는 것은 [관리자](#관리자)가 판을 제거할 때뿐이다.
 플러그인과 같은 Java·Gradle·HikariCP·sqlite-jdbc를 쓰고, 화면은 서버에서 렌더링한다(Javalin 7 + jte).
 
 **데모: https://mchdf.github.io/rogemdong_opgg/** (샘플 데이터로 만든 정적 페이지)
@@ -20,13 +20,14 @@
 | `PORT` | `7070` | |
 | `HOST` | `0.0.0.0` | 리버스 프록시 뒤라면 `127.0.0.1` |
 | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | (없음) | 둘 다 있으면 [디스코드 로그인](#디스코드-로그인)이 켜진다 |
+| `DISCORD_ADMIN_IDS` | (없음) | 판을 제거할 수 있는 [관리자](#관리자)의 디스코드 사용자 ID, 쉼표로 구분 |
 | `SITE_URL` | `http://localhost:{PORT}` | 방문자가 쓰는 주소, 예: `https://rogem.mchdf.moe`. 디스코드 로그인에만 쓴다 |
 
 MC 서버와 **같은 머신**에서 돌린다. 플러그인이 WAL 모드로 쓰는 동안에도 사이트는 막힘 없이 읽는다.
 
 ## 디스코드 로그인
 
-켜면 상단에 로그인 버튼이 생긴다. 지금은 로그인과 로그아웃만 있고, 기록은 로그인하지 않아도 모두 볼 수 있다. 설정하지 않으면 버튼도 `/login`도 없다.
+켜면 상단에 로그인 버튼이 생긴다. 기록은 로그인하지 않아도 모두 볼 수 있고, 로그인해서 쓰는 기능은 [관리자](#관리자)의 판 제거뿐이다. 설정하지 않으면 버튼도 `/login`도 없다.
 
 1. [디스코드 개발자 포털](https://discord.com/developers/applications)에서 **New Application**으로 앱을 만든다. 로그인만 쓰면 봇은 필요 없다.
 2. **OAuth2** 메뉴의 Redirects에 `https://rogem.mchdf.moe/login/callback`을 넣고 저장한다. 로컬에서 시험하려면 `http://localhost:7070/login/callback`도 넣는다. 사이트가 시작할 때 로그에 넣을 주소를 그대로 찍는다.
@@ -40,6 +41,16 @@ DISCORD_CLIENT_ID=… DISCORD_CLIENT_SECRET=… ./gradlew run     # http://local
 - 서버에는 아무것도 저장하지 않는다. 로그인 정보는 서명된 쿠키(`rogem_session`, 30일)에만 들어 있어서 사이트를 다시 띄워도 유지된다. 디스코드에서 이름이나 사진을 바꾸면 다음 로그인 때 반영된다.
 - 서명 키는 Client Secret에서 만든다. Secret을 새로 발급하면 모두 로그아웃된다.
 - 로그인이 실패한 이유는 사이트 로그에 `Discord login failed: …`로 남는다.
+
+### 관리자
+
+`DISCORD_ADMIN_IDS`에 적힌 계정으로 로그인하면 계정 메뉴에 "관리자"가 보이고, 전적 목록의 끝난 판마다 체크 상자가 생긴다. 고른 판은 확인 창을 거쳐 제거된다.
+
+- 사용자 ID는 디스코드 설정 → 고급 → **개발자 모드**를 켠 뒤, 프로필을 우클릭해 **사용자 ID 복사하기**로 얻는 긴 숫자다. 이름은 바뀔 수 있어서 쓰지 않는다. 여러 명이면 `123…,456…`처럼 적는다.
+- ID를 바꾸면 사이트를 다시 띄워야 한다. 뺀 사람은 로그인해 있어도 그때부터 제거할 수 없다.
+- 제거하면 `dungeon.db`에서 그 판의 행(`entries`, `entry_players`, `boss_fights`, `entry_powers`)이 지워져서 랭킹, 플레이어 기록, 보스와 파워업 통계에서도 빠진다. 진행 중인 판은 제거할 수 없다.
+- 지우기 전에 사본을 같은 파일의 `removed_entries`에 남긴다: 판 번호, 시각, 제거한 사람, 지운 행 전부(JSON). 되살리는 화면은 없고, 필요하면 이 JSON을 각 테이블에 다시 넣는다.
+- 누가 어떤 판을 제거했는지 사이트 로그에 `Entries removed by …`로 남는다.
 
 ## 배포 — `rogem.mchdf.moe`
 
@@ -90,7 +101,7 @@ WorkingDirectory=/srv/rogem/src
 Environment=MCUTIL_DB=/srv/mc/plugins/util/dungeon.db
 Environment=HOST=127.0.0.1
 Environment=PORT=7070
-# 디스코드 로그인을 켤 때: SITE_URL, DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET을 한 줄에 하나씩 (chmod 600)
+# 디스코드 로그인을 켤 때: SITE_URL, DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET, DISCORD_ADMIN_IDS를 한 줄에 하나씩 (chmod 600)
 EnvironmentFile=-/etc/rogem-web.env
 ExecStart=/srv/rogem/src/build/install/mcutil-web/bin/mcutil-web
 Restart=on-failure
@@ -142,6 +153,7 @@ https://rogem.mchdf.moe/
 ├── /entries/{판 번호}             한 판 상세
 ├── /boss-viewer.html?boss={id}   패턴 뷰어 단독 (&view=cctv, &view=fp)
 ├── /login, /login/callback       디스코드 로그인 (켰을 때만), 로그아웃은 POST /logout
+├── POST /entries/remove          판 제거 (관리자만)
 ├── /heads/{uuid}.png             플레이어 얼굴 (DB의 스킨에서 잘라 냄, 5분 캐시)
 └── /style.css, /vendor/…         정적 파일
 ```
@@ -185,9 +197,10 @@ Environment variables:
 | `BIND` | `127.0.0.1` | 같은 머신의 리버스 프록시만 닿게 한다. LAN에 열려면 `0.0.0.0` |
 | `HOST_PORT` | `7070` | 호스트 쪽 포트 |
 | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | (없음) | [디스코드 로그인](#디스코드-로그인)을 켤 때 |
+| `DISCORD_ADMIN_IDS` | (없음) | 판을 제거할 수 있는 [관리자](#관리자)의 디스코드 사용자 ID, 쉼표로 구분 |
 | `SITE_URL` | `https://rogem.mchdf.moe` | 방문자가 쓰는 주소. 디스코드에 등록한 Redirect와 같아야 한다 |
 
-- 마운트에 `:ro`를 붙이지 않는다. 읽기만 하는 SQLite 연결도 WAL 모드에서는 `dungeon.db-shm`을 쓴다. 데이터를 못 바꾸게 막는 것은 `SQLITE_OPEN_READONLY`가 한다.
+- 마운트에 `:ro`를 붙이지 않는다. 읽기만 하는 SQLite 연결도 WAL 모드에서는 `dungeon.db-shm`을 쓴다. 페이지를 그리는 연결은 `SQLITE_OPEN_READONLY`라서 데이터를 바꾸지 못하고, 관리자가 판을 제거할 때만 쓰기 연결을 잠깐 연다.
 - `PUID`·`PGID`가 MC 서버 사용자와 다르면 `-wal`·`-shm` 권한 오류가 난다. MC 서버도 컨테이너(예: itzg/minecraft-server, 기본 1000:1000)라면 그 컨테이너의 UID·GID를 넣는다.
 - `dungeon.db`가 아직 없어도 컨테이너는 떠 있고 안내 페이지를 보여 준다. 플러그인이 파일을 만들면 다시 띄우지 않아도 기록이 보인다.
 - 리버스 프록시도 컨테이너라면 127.0.0.1에 묶인 포트에는 닿지 않는다. 두 컨테이너를 같은 Docker 네트워크에 넣고 프록시가 `rogem-web:7070`으로 보내게 한다.
@@ -227,7 +240,7 @@ Environment variables:
 
 플러그인 쪽 구현 방법(훅 위치, 값 규칙, 구현 스케치, 확인 방법)은 [`docs/plugin-integration.md`](docs/plugin-integration.md)에 정리했다.
 
-플러그인이 이 스키마로 테이블을 만들고 쓴다. 사이트는 읽기만 한다.
+플러그인이 이 스키마로 테이블을 만들고 쓴다. 사이트는 읽기만 하고, 관리자가 판을 제거할 때만 쓴다(사본은 사이트가 만드는 `removed_entries`에 남는다).
 
 | 테이블 | 언제 쓰나 (플러그인 쪽) |
 |---|---|

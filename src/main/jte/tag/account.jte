@@ -19,6 +19,7 @@
                 @template.tag.face(account = me, size = 40)
                 <div>
                     <b>${me.name()}</b>
+                    @if(viewer.admin())<span class="admin-tag">관리자</span>@endif
                     <span class="dim">@template.tag.discord()<span>${me.username()}</span></span>
                 </div>
             </div>

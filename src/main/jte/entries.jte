@@ -64,7 +64,34 @@
                 </div>
             </section>
         @endif
-        @if(!log.finished().isEmpty())
+        @if(!log.finished().isEmpty() && viewer.admin())
+            <%-- Not a <form>, which the Enter key could send without asking: entries.js asks first, then sends. --%>
+            <div id="entry-ticks">
+                <div class="card entry-log">
+                    @for(var e : log.finished())
+                        <div class="tick-row">
+                            <label class="tick"><input type="checkbox" value="${e.id()}" autocomplete="off" aria-label="${Fmt.dateTime(e.startedAt())} 판 선택"></label>
+                            @template.tag.entryRow(entry = e, filter = f)
+                        </div>
+                    @endfor
+                </div>
+                <div class="tick-bar">
+                    <label class="tick-all"><input type="checkbox" autocomplete="off"> 이 쪽 모두 선택</label>
+                    <span class="tick-count" data-rest="제거할 판을 골라 주세요">제거할 판을 골라 주세요</span>
+                    <button type="button" class="danger-btn" data-ask disabled>제거</button>
+                </div>
+                <dialog class="remove-dialog" aria-labelledby="remove-title">
+                    <h2 id="remove-title"></h2>
+                    <ul></ul>
+                    <p>랭킹과 플레이어 기록, 보스와 파워업 통계에서도 빠져요. 사이트에서는 되돌릴 수 없어요.</p>
+                    <p class="remove-error" role="alert" hidden></p>
+                    <div>
+                        <button type="button" class="back-btn" data-cancel autofocus>취소</button>
+                        <button type="button" class="danger-btn" data-remove>제거</button>
+                    </div>
+                </dialog>
+            </div>
+        @elseif(!log.finished().isEmpty())
             <div class="card entry-log">
                 @for(var e : log.finished())
                     @template.tag.entryRow(entry = e, filter = f)

@@ -9,8 +9,13 @@ import io.javalin.http.Handler;
 import io.javalin.http.staticfiles.Location;
 
 import java.nio.file.Path;
+import java.sql.SQLException;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -19,7 +24,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * Settings come from the environment: MCUTIL_DB (path to dungeon.db, default ./dungeon.db),
  * PORT (default 7070) and HOST (default 0.0.0.0).
  * Signing in with Discord is on when DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET are set; SITE_URL is then the
- * address visitors use (default http://localhost:PORT).
+ * address visitors use (default http://localhost:PORT). The Discord accounts whose ids are in DISCORD_ADMIN_IDS can
+ * remove entries, which is the one thing the site writes to dungeon.db.
  * When dungeon.db is missing or cannot be read, every page shows a notice (503) instead, and the site
  * opens the file on a later request once it can.
  */
@@ -79,6 +85,7 @@ public final class App {
                 config.routes.get("/login", login::start);
                 config.routes.get("/login/callback", app::loginCallback);
                 config.routes.post("/logout", login::signOut);
+                config.routes.post("/entries/remove", app::removeEntries);
             }
         }).start();
         Runtime.getRuntime().addShutdownHook(new Thread(records::close));
@@ -93,8 +100,17 @@ public final class App {
                     : "Discord login is off: set both DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET.");
             return null;
         }
-        Login login = new Login(id, secret, env("SITE_URL", "http://localhost:" + port));
+        Set<String> admins = new HashSet<>();
+        for (String admin : env("DISCORD_ADMIN_IDS", "").split("[,\\s]+")) {
+            if (admin.matches("\\d{5,20}")) {
+                admins.add(admin);
+            } else if (!admin.isEmpty()) {
+                System.err.println("DISCORD_ADMIN_IDS: \"" + admin + "\" is not a Discord user id (a long number); ignored.");
+            }
+        }
+        Login login = new Login(id, secret, env("SITE_URL", "http://localhost:" + port), admins);
         System.err.println("Discord login is on. Redirect to register in the developer portal: " + login.redirectUri());
+        System.err.println("Site admins: " + admins.size());
         return login;
     }
 
@@ -105,7 +121,7 @@ public final class App {
         } catch (Login.Failed e) {
             System.err.println("Discord login failed: " + e.getMessage());
             ctx.status(e.status);
-            render(ctx, "loginfailed.jte", Map.of("viewer", new Model.Viewer(true, login.account(ctx), back)));
+            render(ctx, "loginfailed.jte", Map.of("viewer", viewer(ctx, back)));
         }
     }
 
@@ -122,6 +138,36 @@ public final class App {
                 ctx.queryParam("result"), ctx.queryParam("zone"), ctx.queryParam("name"));
         int page = parseInt(ctx.queryParam("page"), 1, 1, Integer.MAX_VALUE);
         render(ctx, "entries.jte", Map.of("log", stats().entryLog(filter, page, LOG_PAGE_SIZE)));
+    }
+
+    /** An admin removes the entries ticked in the list. Answers entries.js with how many went. */
+    private void removeEntries(Context ctx) {
+        Model.Account account = login.account(ctx);
+        if (!login.isAdmin(account) || !login.fromThisSite(ctx)) {
+            ctx.status(403);
+            return;
+        }
+        Set<Long> ids = new LinkedHashSet<>();
+        for (String id : ctx.formParams("id")) {
+            try {
+                ids.add(Long.parseLong(id));
+            } catch (NumberFormatException e) {
+                ctx.status(400);
+                return;
+            }
+        }
+        if (ids.isEmpty() || ids.size() > LOG_PAGE_SIZE) {
+            ctx.status(400);
+            return;
+        }
+        try {
+            List<Long> removed = Removal.remove(records.file(), ids, account);
+            System.err.println("Entries removed by " + account.username() + " (" + account.id() + "): " + removed);
+            ctx.result(Integer.toString(removed.size()));
+        } catch (SQLException e) {
+            System.err.println("Could not remove entries " + ids + ": " + e);
+            ctx.status(503);
+        }
     }
 
     private void rankings(Context ctx) {
@@ -281,8 +327,12 @@ public final class App {
 
     private Model.Viewer viewer(Context ctx) {
         String query = ctx.queryString();
-        return new Model.Viewer(login != null, login == null ? null : login.account(ctx),
-                ctx.path() + (query == null ? "" : "?" + query));
+        return viewer(ctx, ctx.path() + (query == null ? "" : "?" + query));
+    }
+
+    private Model.Viewer viewer(Context ctx, String here) {
+        Model.Account account = login == null ? null : login.account(ctx);
+        return new Model.Viewer(login != null, account, login != null && login.isAdmin(account), here);
     }
 
     private static int parseInt(String value, int fallback, int min, int max) {
